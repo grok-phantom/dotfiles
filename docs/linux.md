@@ -168,7 +168,8 @@ Miniforge 可选，不是使用 Zsh 或系统 Python 的前置条件。
 ```
 
 externals 会下载并校验锁定资源，exact 目录可能清理额外文件，必须审查 diff。
-无桌面 SSH 会话不保证系统剪贴板、copypath 或桌面通知可用。
+无桌面会话中的 `copypath` 可通过支持 OSC 52 的交互终端复制路径，见[命令速查](commands.md#shell-日常操作)。
+桌面通知仍依赖目标机器的桌面环境。
 
 ## 验收边界
 

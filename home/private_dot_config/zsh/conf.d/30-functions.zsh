@@ -40,14 +40,36 @@ cxt() {
   mkdir -p -- "$dir" && builtin cd -- "$dir" && command codex "$@"
 }
 
-# A headless SSH session can write the client terminal's clipboard via OSC 52.
-if [[ $OSTYPE == linux* && -n $SSH_TTY ]] && (( $+functions[detect-clipboard] )) && ! detect-clipboard; then
-  clipcopy() {
+if [[ $OSTYPE == linux* && -o interactive ]] && (( $+functions[detect-clipboard] )) && ! detect-clipboard; then
+  clipcopy() (
+    if detect-clipboard; then
+      clipcopy "$@"
+      return
+    fi
+
+    if ! zmodload zsh/terminfo 2>/dev/null || [[ -z ${terminfo[Ms]-} ]]; then
+      print -u2 'clipcopy: no clipboard backend or OSC 52 terminal capability'
+      return 1
+    fi
+
+    # Open the controlling terminal separately from piped input or prompt output.
     local encoded
-    encoded=$(command base64 -w 0 < "${1:-/dev/stdin}") || return
-    printf '\033]52;c;%s\007' "$encoded" > /dev/tty
-  }
+    {
+      encoded=$(command base64 -w 0 < "${1:-/dev/stdin}") || return
+      printf '\033]52;c;%s\007' "$encoded"
+    } > /dev/tty
+  )
 
   # Oh My Zsh's paste detection redefines both functions. Keep it in a subshell.
   clippaste() ( detect-clipboard; clippaste "$@" )
+fi
+
+# Oh My Zsh's copypath uses print -n, which interprets backslashes in paths.
+if [[ $OSTYPE == linux* ]] && (( $+functions[copypath] )); then
+  copypath() {
+    local file="${1:-.}"
+    file="${file:a}"
+    print -rn -- "$file" | clipcopy || return 1
+    print -r -- "${(%):-%B}${file}${(%):-%b} copied to clipboard."
+  }
 fi
