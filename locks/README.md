@@ -49,3 +49,9 @@ This adds no upstream version change and does not take over the local directory.
 `verify` only reads installed state. The reviewed Quicklook patch revision and hash
 live in `scripts/dotfiles_lib/quicklook.py` and must be reviewed with a lock update.
 The lock pins source commits, not every upstream downloaded binary or build dependency.
+
+The Yazi md-glow previewer was added on 2026-12-01 at yunmango/yazi-markdown-viewer
+commit `74e48fc95fb1b8c704582b43ddbe7fb304dd0524` (main), using the same fixed-URL
+download and SHA-256 procedure. Only `md-glow.yazi/` is extracted, as a chezmoi
+external instead of `ya pkg`, so `package.toml` is not managed. It runs `glow`, which
+the Homebrew lists already install; without it the plugin falls back to code preview.

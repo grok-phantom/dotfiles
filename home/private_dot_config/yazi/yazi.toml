@@ -1,0 +1,10 @@
+# Markdown previews through the locked md-glow plugin; needs `glow` on PATH and
+# falls back to Yazi's code preview without it. Other previewers keep Yazi defaults.
+
+[[plugin.prepend_previewers]]
+url = "*.{md,markdown,mdown,mkdn}"
+run = "md-glow"
+
+[[plugin.prepend_previewers]]
+mime = "text/markdown"
+run = "md-glow"

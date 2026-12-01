@@ -458,7 +458,7 @@ class TemplateTests(Fixture):
             output = self.chezmoi(profile, component, 'execute-template', '--file', path).stdout
             self.assertEqual(output.strip(), '')
         output = self.chezmoi('full','externals','execute-template','--file',path).stdout
-        self.assertEqual(output.count('checksum.sha256'),24)
+        self.assertEqual(output.count('checksum.sha256'),25)
         self.assertNotIn('master', output)
         self.assertNotIn('latest', output)
         self.assertNotIn('168h', output)
