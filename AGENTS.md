@@ -83,7 +83,9 @@ source tree，而不是通用软件项目。
   Claude 自己跑的 git 用 `automation_git`，整台远端主机用 `automation_git_global`。
 - agent hooks 由本机 data 开关逐机启用；缺工具时静默跳过并返回 0，绝不让 agent 失败；
   合并时保留用户手写的 hooks，关闭开关再 apply 能清理自己加的条目。
-- tmux 一个项目一个会话，不要再合并成单个大会话。
+- 日常 agent 工作使用 Orca；先读取当前 CLI 的 `orca skills get orca-cli`。
+- 个人机器间使用 Tailscale，Orca 配对、主机和运行时数据库留在本机。
+- SSH/tmux 一个项目一个会话，不要再合并成单个大会话。
 
 ## 验证
 

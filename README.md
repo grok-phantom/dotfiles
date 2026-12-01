@@ -15,6 +15,7 @@
 | Ubuntu 24.04 x86_64 部署、apt 与 Linux 验收 | [Linux 部署](docs/linux.md) |
 | 首次使用、新 Mac 迁移、SSH、签名与代理 | [多 Mac 迁移](docs/multi-mac.md) |
 | 代码目录、外置盘、仓库清单和克隆 | [Workspace](docs/workspace.md) |
+| Orca 项目、worktree 与远程环境 | [Orca 使用](docs/orca.md) |
 | Ghostty、快捷键和回退 | [终端](docs/terminals.md) |
 | 本地测试、CI、缓存与运行时检查 | [测试说明](docs/testing.md) |
 | 完整安装与系统偏好验收范围 | [macOS VM 验收计划](docs/macos-vm-acceptance.md) |

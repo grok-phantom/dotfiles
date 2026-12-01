@@ -105,28 +105,20 @@ class LocalChoicesTests(base.Fixture):
             'proxy_http_port': '18080'}, manual))
         self.assertEqual(kept['env']['GIT_CONFIG_KEY_0'], 'core.pager')
 
-    def test_roost_hooks_add_and_remove_only_their_entries(self):
-        command = f'{self.target}/bin/roost hook claude'
-        mine = {'hooks': [{'type': 'command', 'command': 'say done'}]}
-        current = json.dumps({'hooks': {'Stop': [mine]}, 'theme': 'dark'})
-        on = self.render_claude({'claude_proxy': False, 'roost_hooks': True}, current)
-        merged = json.loads(on)
-        self.assertNotIn('env', merged)
-        self.assertEqual(merged['theme'], 'dark')
-        self.assertEqual(merged['hooks']['Stop'][0], mine)
-        events = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure',
-                  'PermissionRequest', 'PermissionDenied', 'Notification', 'Stop', 'StopFailure', 'SessionEnd']
-        self.assertEqual(sorted(merged['hooks']), sorted(events))
-        for event in events:
-            ours = [g for g in merged['hooks'][event] if g['hooks'][0]['command'] == command]
-            self.assertEqual(ours, [{'hooks': [{'type': 'command', 'command': command, 'timeout': 10}]}])
-        # Already applied: passes through byte for byte.
-        self.assertEqual(self.render_claude({'claude_proxy': False, 'roost_hooks': True}, on), on)
-        # Off keeps the hand-written hook and drops events that only had roost's.
-        # This works with no other switch set, so nothing is left behind on proxy-less hosts.
-        off = json.loads(self.render_claude({'claude_proxy': False, 'roost_hooks': False}, on))
-        self.assertEqual(off['hooks'], {'Stop': [mine]})
-        self.assertIsNone(self.render_claude({'claude_proxy': False}, '{}'))
+    def test_retired_claude_hooks_are_removed_even_with_legacy_flags_enabled(self):
+        user = {'type': 'command', 'command': 'orca-user-hook'}
+        for flag, command in [('roost_hooks', 'roost hook claude'),
+                              ('tmux_agent_notify', 'tmux-agent-notify')]:
+            for enabled in (True, False):
+                current = json.dumps({'hooks': {'Stop': [{'matcher': '*', 'hooks': [
+                    {'type': 'command', 'command': f'{self.target}/bin/{command}'}, user]}]},
+                    'theme': 'dark'})
+                data = {'claude_proxy': False, flag: enabled}
+                rendered = self.render_claude(data, current)
+                self.assertEqual(json.loads(rendered), {'hooks': {'Stop': [
+                    {'matcher': '*', 'hooks': [user]}]}, 'theme': 'dark'})
+                self.assertEqual(self.render_claude(data, rendered), rendered)
+                self.assertEqual(self.render_claude(data, '{}'), '{}')
 
     def test_retired_tmux_agent_notify_hooks_are_removed_even_when_still_switched_on(self):
         command = f'{self.target}/bin/tmux-agent-notify'
@@ -209,25 +201,17 @@ class LocalChoicesTests(base.Fixture):
         before = f'[custom]\nnotify = [\n"{self.target}/bin/roost", "hook", "codex",\n]\n'
         self.assertEqual(self.render_codex({'roost_hooks': True}, before), before)
 
-    def test_roost_codex_hooks_add_and_remove_only_their_entries(self):
-        command = f'{self.target}/bin/roost hook codex'
-        mine = {'hooks': [{'type': 'command', 'command': 'say done'}]}
-        on = self.render_codex({'roost_hooks': True}, json.dumps({'hooks': {'Stop': [mine]}}), 'hooks.json')
-        merged = json.loads(on)
-        events = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'Stop']
-        self.assertEqual(sorted(merged['hooks']), sorted(events))
-        self.assertEqual(merged['hooks']['Stop'][0], mine)
-        roost = {'type': 'command', 'command': command, 'timeout': 10}
-        self.assertEqual(merged['hooks']['PreToolUse'], [{'matcher': '*', 'hooks': [roost]}])
-        self.assertEqual(merged['hooks']['SessionStart'], [{'hooks': [roost]}])
-        # Already applied: passes through byte for byte.
-        self.assertEqual(self.render_codex({'roost_hooks': True}, on, 'hooks.json'), on)
-        # Off keeps the hand-written hook only.
-        off = json.loads(self.render_codex({'roost_hooks': False}, on, 'hooks.json'))
-        self.assertEqual(off, {'hooks': {'Stop': [mine]}})
-        # No file yet.
-        fresh = json.loads(self.render_codex({'roost_hooks': True}, None, 'hooks.json'))
-        self.assertEqual(sorted(fresh['hooks']), sorted(events))
+    def test_retired_codex_hooks_cleanup_preserves_other_hooks(self):
+        user = {'type': 'command', 'command': 'orca-user-hook'}
+        owned = {'type': 'command', 'command': f'{self.target}/bin/roost hook codex'}
+        current = json.dumps({'hooks': {'Stop': [{'hooks': [owned, user]}],
+                                       'SessionStart': [{'hooks': [owned]}]}})
+        for enabled in (True, False):
+            data = {'roost_hooks': enabled}
+            rendered = self.render_codex(data, current, 'hooks.json')
+            self.assertEqual(json.loads(rendered), {'hooks': {'Stop': [{'hooks': [user]}]}})
+            self.assertEqual(self.render_codex(data, rendered, 'hooks.json'), rendered)
+            self.assertEqual(self.render_codex(data, '{}', 'hooks.json'), '{}')
         self.assertIsNone(self.render_codex({}, None, 'hooks.json'))
 
     def test_full_shell_does_not_load_removed_tldr_plugin(self):

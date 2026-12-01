@@ -22,7 +22,7 @@
 | Workspace | 统一代码布局、外置盘符号链接与卷校验、目录检查、仓库清单与克隆 | [workspace](../home/bin/executable_workspace.tmpl)、[使用说明](workspace.md) |
 | SSH | 可选托管、主机分类、1Password agent、公钥、连接复用、转发 agent、临时主机到期管理 | [SSH 模板](../home/private_dot_ssh/private_config.tmpl)、[sshtmp](../home/bin/executable_sshtmp)、[迁移说明](multi-mac.md#ssh-配置) |
 | 远程主机 | SSH 内签名、转发 agent、无人值守 Git | [远程开发说明](multi-mac.md#远程开发主机) |
-| Claude / Codex | Claude 代理、无人值守 Git、Roost 状态接入；按目标合并已有应用设置 | [Claude 模板](../home/private_dot_claude/modify_private_settings.json)、[Codex hooks](../home/dot_codex/modify_private_hooks.json)、[notify 迁移](../home/dot_codex/modify_private_config.toml) |
+| Claude / Codex | Claude 代理、无人值守 Git、旧 hooks 清理；按目标合并已有应用设置 | [Claude 模板](../home/private_dot_claude/modify_private_settings.json)、[Codex hooks](../home/dot_codex/modify_private_hooks.json)、[notify 迁移](../home/dot_codex/modify_private_config.toml) |
 | Agent skills | Claude Code 与 Codex 共用的通用 skill：自写和本地改编的提交在仓库里，与上游一致的列出官方安装命令；另含 Matt Pocock 的 Codex 插件源 | [skill 正本](../home/dot_agents/skills)、[说明](agent-skills.md) |
 | macOS 偏好 | Karabiner 指定键盘映射；独立手动系统偏好脚本 | [Karabiner](../home/private_dot_config/private_karabiner/private_karabiner.json)、[macOS 脚本](../scripts/manual/macos-defaults.sh) |
 | 开发小工具 | JSON 格式化、TCP 监听检查、HTTP 文件服务、直连/代理比较 | [命令速查](commands.md#开发小工具) |
@@ -45,7 +45,7 @@ CLI 默认 full，直接 chezmoi 使用本机 `data.profile`，未设置也回�
 | `scripts/software` | 拒绝执行 | 显式 plan / install / upgrade / apply / verify |
 
 Linux 跳过 macOS 1Password 签名助手；其余工具仍按能力使用。
-Roost 需应用仓库安装的 `~/bin/roost`。
+Orca 由应用自身安装和更新，使用入口见 [Orca](orca.md)。
 从 full 切换到 core 只忽略可选目标，保留既有文件与软件。所有开关见[配置参考](configuration.md)。
 
 ## Shell、编辑器与终端
@@ -98,16 +98,16 @@ LaunchAgent 使用。三种入口分别作用于当前 shell、Claude 子进程�
 GUI 登录会话；改变 shell 环境不会同步清理另两处。模板的 NO_PROXY 包含 loopback
 和 Apple 服务域名；应用是否采用环境变量，需在应用内验证。
 
-Claude 的 `settings.json` 采用 modify template，合并代理 env、automation_git
-和 Roost hooks，保留不相关设置。`automation_git` 让 Claude 启动的 Git 使用
+Claude 的 `settings.json` 采用 modify template，合并代理 env、automation_git，
+并清理退役 hooks，保留不相关设置。`automation_git` 让 Claude 启动的 Git 使用
 GitHub HTTPS + gh 凭据，并指定本机签名钥；不创建密钥、不完成 gh 登录。
 `cct` 和 `cxt` 分别为临时 Claude、Codex 会话创建 `~/workspace/scratch/<name>`。
 
-Roost 集成分别在 Claude 的 settings.json 和 Codex 的 hooks.json 中添加生命周期
-hooks，并从 Codex notify 中移除旧的 Roost 包装，让 Computer Use 继续使用 notify。
-未设置 `roost_hooks` 时忽略 Codex 目录。关闭时需要显式设为 false 并 apply；
-Claude 目标若已被其他开关共同关闭而
-忽略，需先恢复该目标的管理才能清理，详见[配置参考](configuration.md#关闭功能时的行为)。
+Roost 生命周期 hooks 已退役。旧开关为 true 或 false 时都只移除仓库曾写入的命令，
+并拆除旧 Codex notify 包装，保留 Computer Use 和其他应用的 hooks。
+未设置 `roost_hooks` 时忽略 Codex；清理顺序见[配置参考](configuration.md#关闭功能时的行为)。
+
+日常 agent 工作使用 [Orca](orca.md)，远程连接使用 Tailscale。
 
 ## macOS、软件和验证边界
 

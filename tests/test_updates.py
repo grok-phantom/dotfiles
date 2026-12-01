@@ -616,11 +616,11 @@ class TemplateTests(Fixture):
                     extra={'ssh_managed':True,'chezmoi':{'os':platform}}).stdout
                 self.assertNotIn('IdentityAgent', plain)
                 includes = [line.split()[1] for line in plain.splitlines() if line.startswith('Include ')]
-                expected = ['~/.orbstack/ssh/config'] + categories if platform == 'darwin' else categories
-                self.assertEqual(includes, expected)
+                self.assertEqual(includes, categories)
         self.assertLess(plain.index('work.conf'), plain.index('Host *'))
         with_agent = self.chezmoi('core','config','execute-template','--file',path,
             extra={'ssh_managed':True,'ssh_1password_agent':True,'chezmoi':{'os':'darwin'}}).stdout
+        self.assertNotIn("orbstack", with_agent)
         self.assertIn(agent, with_agent)
         self.assertIn('IdentitiesOnly yes', with_agent)
         self.assertLess(with_agent.index('Match host * exec'), with_agent.index('Host *'))

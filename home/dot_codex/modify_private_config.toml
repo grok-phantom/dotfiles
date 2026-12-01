@@ -1,9 +1,5 @@
 {{- /* chezmoi:modify-template */ -}}
-{{- /* roost_hooks: roost now hears from Codex through its lifecycle hooks (hooks.json), so notify
-       goes back to Codex Computer Use alone. Earlier setups wrapped notify with roost, and Computer
-       Use then wrapped that again (`--previous-notify "[…roost…]"`), where roost lost $TMUX_PANE;
-       both wrappings are taken out. Parse the array as TOML; leave unrelated notify values
-       and the rest of the file byte-for-byte unchanged. */ -}}
+{{- /* Remove legacy Roost notify wrappers. Preserve Computer Use and unrelated settings. */ -}}
 {{- $config := .chezmoi.stdin -}}
 {{- $prefix := printf "%s, \"hook\", \"codex\"" (printf "%s/bin/roost" .chezmoi.homeDir | toJson) -}}
 {{- $notify := get (fromToml $config) "notify" -}}
