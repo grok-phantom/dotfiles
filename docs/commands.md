@@ -62,7 +62,7 @@ package 操作针对真实主机，`--target` 不是包管理器沙箱。
 | `cat` | 有 bat 时用 bat，否则尝试 batcat；原始行为用 `command cat` |
 | `ls` / `ll` | 有 eza 时映射到 eza / `eza -lah` |
 | `fd` | 检测到 fdfind 时为其建立别名 |
-| `copypath [file_or_directory]` | 复制当前目录或指定文件、目录的绝对路径，不带末尾换行；full profile 的 Oh My Zsh 插件，macOS 使用 `pbcopy`，Linux 需要可用的剪贴板工具 |
+| `copypath [file_or_directory]` | 复制当前目录或指定文件、目录的绝对路径，不带末尾换行；full profile 的 Oh My Zsh 插件，macOS 使用 `pbcopy`，Linux 优先使用 Oh My Zsh 检测到的剪贴板后端 |
 | `z` | zoxide 存在时启用的目录跳转 |
 | Ctrl+R / ↑ | atuin 存在时由其初始化历史搜索；完整按键受 atuin/vi 模式影响 |
 | `y` / `yy` / `r` / `ranger` | 启动 Yazi，退出时让当前 shell 切换到所选目录 |
@@ -71,6 +71,9 @@ package 操作针对真实主机，`--target` 不是包管理器沙箱。
 | `SHARE_HISTORY` | 两个 profile 都开启，让 shell 会话共享历史 |
 
 例如 `cct notes --resume` 在固定的 scratch 目录继续 Claude 会话。
+
+Linux 上没有剪贴板后端时，`copypath` 可通过交互 shell 的控制终端发送
+OSC 52。此路径需要终端类型的 terminfo 提供 `Ms`，且客户端允许 OSC 52 写入。
 `cxt notes resume` 在固定的 scratch 目录选择并继续 Codex 会话。
 Conda、OMZ 和 Powerlevel10k 只在 full 初始化；其余工具按是否已安装初始化。
 
