@@ -16,7 +16,7 @@
 | Shell | Zsh、共享命令历史、命令提示、vi 模式、目录跳转、可选历史搜索、代理函数 | [Zsh 入口](../home/dot_zshrc.tmpl)、[shell 模块](../home/private_dot_config/zsh/conf.d)、[命令速查](commands.md#shell-日常操作) |
 | Git | 全局身份、个人目录邮箱、可选 SSH 签名、本机 include、自动跟踪与 prune | [Git 配置](../home/private_dot_config/git)、[多 Mac 迁移](multi-mac.md#1password) |
 | Vim | amix/Pathogen、Gruvbox、补全、搜索、标签、诊断、格式化与远程复制 | [Vim 入口](../home/dot_vimrc)、[自有配置](../home/private_dot_config/vim/my_configs.vim.tmpl) |
-| Tmux / Yazi | 锁定的 Tmux 配置；Yazi 的 ranger 风格按键和退出后切换目录 | [Tmux 链接](../home/symlink_dot_tmux.conf)、[Yazi 按键](../home/private_dot_config/yazi/keymap.toml) |
+| Tmux / Yazi | 锁定的 Tmux 配置；Yazi 的 ranger 风格按键、退出后切换目录，安装 externals 后右栏用 Glow 渲染 Markdown（仅 config 时保留内置预览） | [Tmux 链接](../home/symlink_dot_tmux.conf)、[Yazi 按键](../home/private_dot_config/yazi/keymap.toml)、[Yazi 预览](../home/private_dot_config/yazi/yazi.toml.tmpl) |
 | 桌面终端 | iTerm2 Dynamic Profile、Ghostty、MesloLGS NF 字体、远程终端支持 | [终端说明](terminals.md) |
 | Python 工具配置 | pip/uv 的默认镜像、Conda 的 conda-forge/strict 配置与关闭 base 自动激活 | [pip](../home/private_dot_config/pip/pip.conf)、[uv](../home/private_dot_config/uv/uv.toml)、[Conda](../home/dot_condarc) |
 | Workspace | 统一代码布局、外置盘符号链接与卷校验、目录检查、仓库清单与克隆 | [workspace](../home/bin/executable_workspace.tmpl)、[使用说明](workspace.md) |
@@ -68,7 +68,7 @@ C/C++ 的 clang-tidy/clang-format 由项目环境提供；Tagbar 依赖 Ctags，
 
 Tmux 使用锁定的 `gpakosz/.tmux`，`~/.tmux.conf` 是托管链接，
 `~/.tmux.conf.local` 也由仓库托管：先加载上游模板，再追加本地覆盖
-（例如用 Claude Code 的标题给窗口命名）。Yazi 的 smart-enter 同样来自锁定归档。
+（例如用 Claude Code 的标题给窗口命名）。Yazi 的 smart-enter 和 md-glow 同样来自锁定归档。
 外部目录有 `exact` 管理，额外文件可能被删除；自有配置放在外部目录之外。
 
 macOS full 管理 iTerm2 的 `wizplus` Dynamic Profile 和 Ghostty 配置，不自动切换

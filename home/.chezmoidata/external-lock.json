@@ -137,6 +137,18 @@
       ]
     },
     {
+      "target": ".config/yazi/plugins/md-glow.yazi",
+      "repo": "yunmango/yazi-markdown-viewer",
+      "revision": "74e48fc95fb1b8c704582b43ddbe7fb304dd0524",
+      "url": "https://codeload.github.com/yunmango/yazi-markdown-viewer/tar.gz/74e48fc95fb1b8c704582b43ddbe7fb304dd0524",
+      "sha256": "e8db5bd7efc82d11380c54c9021578b4646d8ed850ab58c4308848e69df98f62",
+      "kind": "archive",
+      "strip": 2,
+      "include": [
+        "*/md-glow.yazi/**"
+      ]
+    },
+    {
       "target": ".vim/bundle/jedi-vim/pythonx/jedi",
       "repo": "davidhalter/jedi",
       "revision": "3102215478fe07b965dcd8221c17436d1dd7e8ac",

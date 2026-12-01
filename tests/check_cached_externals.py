@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-full-integration-') as directo
     update('apply','--plan',root/'plan.json','--yes')
     update('verify')
     font_directory = 'Library/Fonts' if sys.platform == 'darwin' else '.local/share/fonts'
-    for file in ['.oh-my-zsh/oh-my-zsh.sh','.vim_runtime/vimrcs/basic.vim','.vim/bundle/jedi-vim/pythonx/jedi/jedi/__init__.py','.vim/bundle/jedi-vim/pythonx/parso/parso/__init__.py','.config/yazi/plugins/smart-enter.yazi/main.lua',font_directory+'/MesloLGS NF Regular.ttf']:
+    for file in ['.oh-my-zsh/oh-my-zsh.sh','.vim_runtime/vimrcs/basic.vim','.vim/bundle/jedi-vim/pythonx/jedi/jedi/__init__.py','.vim/bundle/jedi-vim/pythonx/parso/parso/__init__.py','.config/yazi/plugins/smart-enter.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/assets/vscode.json',font_directory+'/MesloLGS NF Regular.ttf']:
         assert (target/file).is_file(),file
     for file in ['typeshed/stdlib/builtins.pyi', 'django-stubs/django-stubs/__init__.pyi']:
         path = target/'.vim/bundle/jedi-vim/pythonx/jedi/jedi/third_party'/file
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-full-integration-') as directo
     update('plan','--plan',root/'second.json')
     update('apply','--plan',root/'second.json','--yes')
     update('verify')
-    print('PASS: all 24 cached upstream resources verified; full temporary plan/apply/verify and repeat passed; Jedi submodules, Yazi plugin and fonts present.')
+    print('PASS: all 25 cached upstream resources verified; full temporary plan/apply/verify and repeat passed; Jedi submodules, Yazi plugins and fonts present.')
 
     if args.runtime:
         from check_runtime import check, Blocked
