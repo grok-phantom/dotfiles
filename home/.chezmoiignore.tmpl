@@ -70,7 +70,7 @@ Library/**
 {{   end }}
 {{ end }}
 
-{{/* Codex's config is only touched once roost_hooks is set (true or false, so switching it off unwraps). */}}
+{{/* Either legacy roost_hooks value enables cleanup; absent means Codex is unmanaged. */}}
 {{ if not (hasKey . "roost_hooks") }}
 .codex
 {{ end }}

@@ -38,22 +38,17 @@
 {{-   end -}}
 {{- end -}}
 {{- $changed := false -}}
-{{- /* Managed hook groups, recognised by their command so hooks added by hand are left alone.
-       roost_hooks: report agent state to roost (tmux pane options and phone pushes, see the roost repo).
-       tmux-agent-notify: retired with cmux (2026-11). Always off, so hosts that had tmux_agent_notify
-       set lose its Notification/Stop hooks on the next apply; drop this entry once they have. */ -}}
+{{- /* Remove retired hooks by exact command; preserve user and Orca hooks. */ -}}
 {{- $allEvents := list "SessionStart" "UserPromptSubmit" "PreToolUse" "PostToolUse" "PostToolUseFailure" "PermissionRequest" "PermissionDenied" "Notification" "Stop" "StopFailure" "SessionEnd" -}}
-{{- $managed := list
-      (dict "command" (printf "%s/bin/roost hook claude" .chezmoi.homeDir) "timeout" 10 "events" $allEvents "on" (get . "roost_hooks"))
-      (dict "command" (printf "%s/bin/tmux-agent-notify" .chezmoi.homeDir) "timeout" 5 "events" (list "Notification" "Stop") "on" false) -}}
+{{- $retiredCommands := list
+      (printf "%s/bin/roost hook claude" .chezmoi.homeDir)
+      (printf "%s/bin/tmux-agent-notify" .chezmoi.homeDir) -}}
 {{- if and (hasKey $settings "hooks") (not (kindIs "map" (get $settings "hooks"))) -}}
 {{-   fail "Claude settings.json hooks must contain a JSON object" -}}
 {{- end -}}
 {{- $hooks := get $settings "hooks" | default (dict) -}}
 {{- $hooksChanged := false -}}
-{{- range $m := $managed -}}
-{{-   $command := $m.command -}}
-{{-   $wantedGroup := dict "hooks" (list (dict "type" "command" "command" $command "timeout" $m.timeout)) -}}
+{{- range $command := $retiredCommands -}}
 {{-   range $event := $allEvents -}}
 {{-     $kept := list -}}
 {{-     $ours := list -}}
@@ -78,12 +73,7 @@
 {{-         $kept = append $kept $group -}}
 {{-       end -}}
 {{-     end -}}
-{{-     if and $m.on (has $event $m.events) -}}
-{{-       if not (and (eq (len $ours) 1) (eq (index $ours 0 | toJson) ($wantedGroup | toJson))) -}}
-{{-         $hooksChanged = true -}}
-{{-         $_ := set $hooks $event (append $kept $wantedGroup) -}}
-{{-       end -}}
-{{-     else if $ours -}}
+{{-     if $ours -}}
 {{-       $hooksChanged = true -}}
 {{-       if $kept -}}{{- $_ := set $hooks $event $kept -}}{{- else -}}{{- $_ := unset $hooks $event -}}{{- end -}}
 {{-     end -}}

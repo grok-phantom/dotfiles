@@ -61,7 +61,7 @@ Zsh 在有效的 SSH agent 转发会话中维护 `~/.ssh/agent-forwarded.sock`�
 | `automation_git` | 默认关闭 | Claude 子进程 Git 使用 gh HTTPS 凭据和本机 `~/.ssh/automation-signing` |
 | `automation_git_global` | 默认关闭 | 把 `automation_git` 的做法用到这台机器上所有 git（终端、Codex 等）：写进 `~/.config/git/config` 末尾，个人目录也用本机签名钥；适合无人值守的远程开发主机 |
 | `automation_signing_pubkey` | 默认空 | 与 `personal_email` 一起增加本地 Git allowed signer；不生成私钥 |
-| `roost_hooks` | 未设置时忽略 Codex；true 开启，显式 false 用于清理 | Claude/Codex 生命周期 hooks，并清理旧 Codex notify 包装；需已安装 `~/bin/roost` |
+| `roost_hooks` | 已退役；未设置时忽略 Codex | true/false 均只清理旧 Claude/Codex hooks 和 notify 包装，不再启用 Roost |
 | `tmux_agent_notify` | 已退役（2026-11，随 cmux） | 保留的旧值只用于下次 apply 时移除 Claude 里 `tmux-agent-notify` 的 hook |
 
 NO_PROXY 列表在 [proxy.json.tmpl](../home/.chezmoitemplates/proxy.json.tmpl) 中共享，
@@ -69,7 +69,7 @@ NO_PROXY 列表在 [proxy.json.tmpl](../home/.chezmoitemplates/proxy.json.tmpl) 
 GUI plist 只设置登录会话环境，首次需加载；修改已加载项后需重新加载并重启目标应用。
 不要重复 bootstrap 已加载的 job 来代替重载。
 
-Claude 设置在上述四个功能中至少一个为 true 时参与管理。Codex 只要 data 中
+Claude 代理开启，或 data 存在 `automation_git`、`roost_hooks`、`tmux_agent_notify` 任一键时参与管理。Codex 只要 data 中
 存在 `roost_hooks` 键就参与管理，因此 false 和删除键的含义不同。
 Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 notify 包装，
 接受单行或多行 TOML 数组（含注释和尾逗号）；无旧包装时原样保留，
@@ -99,8 +99,9 @@ Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 not
 
 `claude_proxy=false` 不会自动删除 Claude 已有代理 env。
 `automation_git=false` 可清理模板识别为自有的 Git env，前提是 Claude 目标仍在
-托管范围内。Roost 同理：显式 false 并 apply 可清理自有条目，但所有 Claude
-开关都为 false 时 settings.json 会被忽略，需要另行审查清理原条目。
+托管范围内。旧 `roost_hooks` 与 `tmux_agent_notify` 无论 true/false 都只触发清理。
+先保留旧键并对目标执行 diff/apply；确认自有 hooks 已移除后，可从本机 data 删除旧键。
+其他应用和用户 hooks 保留，清理不需要安装 Roost。
 删除 `roost_hooks` 键会直接忽略 Codex，无法触发其清理。
 
 重新 init 会保留初始化模板中列明的现有开关和参数；新加入的自定义 data 必须
