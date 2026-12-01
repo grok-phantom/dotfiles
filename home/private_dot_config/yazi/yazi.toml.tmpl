@@ -1,0 +1,19 @@
+# Yazi overrides; previewers not listed here keep Yazi defaults.
+{{- /* md-glow is an external: route Markdown to it only when this apply installs
+       externals or the plugin is already present. A config-only apply would
+       otherwise break Markdown previews with "Failed to load plugin". */}}
+{{- $component := (get . "update_component") | default "config" }}
+{{- $plugin := joinPath .chezmoi.destDir ".config/yazi/plugins/md-glow.yazi/main.lua" }}
+{{- if or (eq $component "externals") (stat $plugin) }}
+
+# Markdown previews through the locked md-glow plugin; it needs `glow` on PATH
+# and falls back to Yazi's code preview without it.
+
+[[plugin.prepend_previewers]]
+url = "*.{md,markdown,mdown,mkdn}"
+run = "md-glow"
+
+[[plugin.prepend_previewers]]
+mime = "text/markdown"
+run = "md-glow"
+{{- end }}

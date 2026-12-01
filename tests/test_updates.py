@@ -463,6 +463,18 @@ class TemplateTests(Fixture):
         self.assertNotIn('latest', output)
         self.assertNotIn('168h', output)
 
+    def test_yazi_markdown_uses_md_glow_only_when_installed(self):
+        # A config-only apply must not route Markdown to a plugin it does not install.
+        target = self.target/'.config/yazi/yazi.toml'
+        def rendered(component):
+            return self.chezmoi('full', component, 'cat', target).stdout
+        self.assertNotIn('md-glow', rendered('config'))
+        self.assertIn('run = "md-glow"', rendered('externals'))
+        plugin = self.target/'.config/yazi/plugins/md-glow.yazi/main.lua'
+        plugin.parent.mkdir(parents=True)
+        plugin.write_text('return {}\n')
+        self.assertIn('run = "md-glow"', rendered('config'))
+
     def test_agent_skills_have_claude_links(self):
         home = self.repo/'home'
         skills = {p.name for p in (home/'dot_agents/skills').iterdir() if p.is_dir()}
