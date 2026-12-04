@@ -47,3 +47,19 @@ refresh token，两台机器共用一份会互相顶掉。refresh token 约一�
 | Claude Code | `claude mcp add -s user lark -- ~/bin/lark-mcp` |
 | Codex | `codex mcp add lark -- ~/bin/lark-mcp` |
 | 其他 MCP 客户端 | command 为 `~/bin/lark-mcp`，需要写时 args 为 `["--preset", "readwrite"]` |
+
+## 飞书项目（lark-project-mcp）
+
+`lark-project-mcp` 启动飞书项目官方的 `@lark-project/mcp`，以令牌所属用户的身份访问飞书项目。
+由 data `lark_project_op_ref` 开启，见[配置](configuration.md#mcp)。
+
+- 用户令牌在飞书项目里生成后存进 1Password，脚本每次启动时读取；没有本地令牌文件，多台机器共用同一个令牌
+  不会互相影响。令牌失效时在飞书项目里重新生成，更新 1Password 即可。
+- 工具由官方服务器决定，没有本地白名单。写操作（建工作项、流转状态、改字段、评论）的约束要靠客户端
+  或 agent 自己的规则。
+
+| 客户端 | 登记方式 |
+| --- | --- |
+| Gemini 桌面 App | 本地 MCP，命令填 `/Users/<you>/bin/lark-project-mcp` |
+| Claude Code | `claude mcp add -s user lark-project -- ~/bin/lark-project-mcp` |
+| Codex | `codex mcp add lark-project -- ~/bin/lark-project-mcp` |

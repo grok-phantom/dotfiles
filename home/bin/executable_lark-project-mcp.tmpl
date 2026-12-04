@@ -1,0 +1,12 @@
+#!/bin/sh
+# Feishu Project (Meegle) official MCP server over stdio, acting as the token's user. See docs/mcp.md.
+# The user token is read from 1Password at data.lark_project_op_ref; no local token state.
+# Only stdout carries the MCP stream, so every message here goes to stderr.
+set -eu
+# GUI apps start with a minimal PATH; npx and op usually live in Homebrew.
+PATH="$HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+export PATH
+
+MCP_USER_TOKEN=$({{ get . "lark_op_command" | default "op" }} read {{ get . "lark_project_op_ref" | squote }})
+export MCP_USER_TOKEN
+exec npx -y @lark-project/mcp@0.0.1 --domain https://project.feishu.cn "$@"
