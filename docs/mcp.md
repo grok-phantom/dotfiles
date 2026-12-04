@@ -16,37 +16,52 @@ skill 教 agent 怎么做，MCP 给没有 shell 的客户端（如 Gemini 桌面
 
 ## 飞书（lark-mcp）
 
-`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，以登录用户本人的身份访问飞书；
-`lark-token` 负责用户令牌的登录和刷新。两者都由 data `lark_op_item` 开启，见
-[配置](configuration.md#mcp)。
+`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，以登录用户本人的身份访问飞书
+（`--token-mode user_access_token`，不会退回应用身份）；`lark-token` 负责用户令牌的登录和刷新。
+两者都由 data `lark_op_item` 开启，见[配置](configuration.md#mcp)。
 
 | 预设 | 内容 |
 | --- | --- |
-| `readonly`（默认） | 读消息、搜索、文档、知识库、多维表格、日历、任务和评论 |
-| `readwrite` | 另加写消息、文档、知识库、多维表格记录、日程、任务和评论；没有删除类工具 |
+| `readonly`（默认） | 读群和群成员、搜索消息和云文档，读文档、知识库、多维表格、日历、任务和评论 |
+| `readwrite` | `readonly` 的全部工具，另加新建和编辑文档（编辑可删改文档里的块和表格行列）、导入 Markdown、新建知识库节点、新建多维表格和表格、新增和更新记录、新建和修改日程、新建和修改任务（含添加成员和提醒）、评论文档和任务。不能分享或改协作者权限，也没有删除文件、记录、日程或任务的工具 |
 
-预设就是权限边界：令牌本身的 scope 往往比预设宽，客户端只能调用预设里的工具。
-新客户端先用 `readonly`，确实需要写再换。
+- 预设就是权限边界：`lark-mcp` 只接受 `--preset`，其他参数一律拒绝，客户端配置改不了工具白名单。
+- 飞书的读消息（`im.v1.message.list/get`）和发消息只支持应用身份，用户身份下不可用，两个预设都没有。
+- App Secret 和用户令牌通过环境变量交给上游，不出现在命令行参数里。
 
 每台机器第一次使用：
 
 ```sh
-lark-token login     # 打开输出的链接授权；远程主机经 ssh -L 3000:localhost:3000 <host> 打开
-lark-token access    # 能打印令牌即可
+lark-token login                     # 打开输出的链接授权 readonly；远程主机经 ssh -L 3000:localhost:3000 <host> 打开
+lark-token login --preset readwrite  # 需要写时改用这条；readwrite 的授权同时满足 readonly
+lark-token access >/dev/null         # 成功即可，stderr 会显示令牌有效期
 ```
 
-令牌存在 `~/.local/state/lark/token.json`，**每台机器各自登录，不要复制**：飞书每次刷新都会轮换
-refresh token，两台机器共用一份会互相顶掉。refresh token 约一周过期，所以要么经常使用，要么用定时任务
-每天跑一次 `lark-token access`。
+登录只申请所选预设需要的 scope（列表在 `lark-token` 里，按工具在飞书开放平台文档中的权限要求取最窄的一项），
+飞书应用要先在开发者后台开通这些权限。从 `readonly` 换到 `readwrite` 时，`lark-mcp --preset readwrite`
+会因授权不足拒绝启动并提示，重新跑一次 `lark-token login --preset readwrite` 即可。
 
-登记到客户端（命令都写绝对路径）：
+令牌存在 `~/.local/state/lark/token.json`，**每台机器各自登录，不要复制**：飞书每次刷新都会轮换
+refresh token，两台机器共用一份会互相顶掉。同一台机器上的多个客户端同时启动时，`lark-token` 用文件锁
+串行刷新并在锁内重读，不会重复消耗同一个 refresh token。
+
+有效期和恢复：
+
+- access token 约 2 小时。上游拿到的是固定令牌，运行中不会刷新，所以 `lark-mcp` 启动时保证至少还剩 1 小时，
+  不够就先刷新。长驻客户端（如 Gemini 桌面 App）超过有效期后，调用会返回
+  `user_access_token is invalid or expired`；在客户端里重启或重连这个 MCP 服务器即可（Claude Code 用
+  `/mcp` 重连，Codex 开新会话，Gemini App 重启），启动时会自动刷新，不需要重新登录。
+- refresh token 约一周过期，过期后只能重新 `lark-token login`。不常用的机器可以每天跑一次
+  `lark-token refresh`：它只刷新，不在 stdout 输出令牌，适合定时任务，自带 Homebrew 的 PATH。
+
+登记到客户端（命令都写绝对路径，客户端直接执行，不展开 `~`）：
 
 | 客户端 | 登记方式 |
 | --- | --- |
 | Gemini 桌面 App | 设置自定义关联应用 → 本地 MCP，命令填 `/Users/<you>/bin/lark-mcp`；不勾 Allow full file access |
-| Claude Code | `claude mcp add -s user lark -- ~/bin/lark-mcp` |
-| Codex | `codex mcp add lark -- ~/bin/lark-mcp` |
-| 其他 MCP 客户端 | command 为 `~/bin/lark-mcp`，需要写时 args 为 `["--preset", "readwrite"]` |
+| Claude Code | `claude mcp add -s user lark -- "$HOME/bin/lark-mcp"` |
+| Codex | `codex mcp add lark -- "$HOME/bin/lark-mcp"` |
+| 其他 MCP 客户端 | command 为 `/Users/<you>/bin/lark-mcp`（Linux 为 `/home/<you>/bin/lark-mcp`），需要写时 args 为 `["--preset", "readwrite"]` |
 
 ## 飞书项目（lark-project-mcp）
 
@@ -61,5 +76,5 @@ refresh token，两台机器共用一份会互相顶掉。refresh token 约一�
 | 客户端 | 登记方式 |
 | --- | --- |
 | Gemini 桌面 App | 本地 MCP，命令填 `/Users/<you>/bin/lark-project-mcp` |
-| Claude Code | `claude mcp add -s user lark-project -- ~/bin/lark-project-mcp` |
-| Codex | `codex mcp add lark-project -- ~/bin/lark-project-mcp` |
+| Claude Code | `claude mcp add -s user lark-project -- "$HOME/bin/lark-project-mcp"` |
+| Codex | `codex mcp add lark-project -- "$HOME/bin/lark-project-mcp"` |

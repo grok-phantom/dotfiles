@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
 """Feishu (Lark) user token for lark-mcp. See docs/mcp.md.
 
-  lark-token login    print an authorize URL, wait on localhost:3000 for the callback
-                      (on a remote host, open it through `ssh -L 3000:localhost:3000 <host>`)
-  lark-token access   print a valid user_access_token, refreshing it when it is close to expiry
+  lark-token login [--preset readonly|readwrite]
+        print an authorize URL for the preset's scopes, wait on localhost:3000 for the callback
+        (on a remote host, open it through `ssh -L 3000:localhost:3000 <host>`)
+  lark-token access [--preset P] [--min-ttl SECONDS]
+        print a user_access_token valid for at least SECONDS (default 600), refreshing it if needed;
+        fails if the saved login does not cover the preset's scopes
+  lark-token refresh
+        refresh like `access` but print nothing on stdout; for a daily timer
 
 The token file is ~/.local/state/lark/token.json (0600) and belongs to this machine: Feishu rotates
-the refresh token on every refresh, so two machines sharing one file break each other. The refresh
-token lasts about a week, so `access` must run at least that often.
+the refresh token on every refresh, so two machines sharing one file break each other. Processes on
+one machine serialize on token.lock, so only one of them spends a refresh token.
 """
+from __future__ import annotations
+
+import fcntl
 import http.server
 import json
+import os
 import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -23,45 +34,123 @@ from pathlib import Path
 OP = shlex.split({{ get . "lark_op_command" | default "op" | toJson }})
 ITEM = {{ get . "lark_op_item" | toJson }}
 STATE = Path.home() / ".local/state/lark/token.json"
+LOCK = STATE.with_name("token.lock")
+TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token"
+AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
 REDIRECT = "http://localhost:3000/callback"
-SCOPES = " ".join([
-    "offline_access", "im:chat:readonly", "im:message:readonly", "im:message.group_msg:get_as_user",
-    "im:message.p2p_msg:get_as_user", "search:message", "search:docs:read", "contact:user.base:readonly",
-    "contact:user:search", "docx:document:readonly", "docs:document.content:read", "wiki:wiki:readonly",
-    "wiki:node:read", "drive:drive.metadata:readonly", "bitable:app:readonly", "calendar:calendar:readonly",
-    "calendar:calendar.event:read",
-])
+# One scope per tool family, the narrowest the Feishu API docs accept for every tool in the preset
+# (lark-mcp lists the tools). readwrite is a superset, so its login also serves readonly.
+READONLY = [
+    "offline_access", "im:chat:readonly", "search:message", "search:docs:read", "docx:document:readonly",
+    "wiki:wiki:readonly", "bitable:app:readonly", "calendar:calendar:readonly", "task:task:read",
+    "docs:document.comment:read",
+]
+PRESETS = {
+    "readonly": READONLY,
+    "readwrite": READONLY + [
+        "docx:document", "docs:document.media:upload", "docs:document:import", "docs:document.comment:create",
+        "wiki:node:create", "base:app:create", "base:table:create", "base:record:create", "base:record:update",
+        "calendar:calendar.event:create", "calendar:calendar.event:update", "task:task:writeonly",
+        "task:personnel:writeonly", "task:comment:writeonly",
+    ],
+}
+# Started from timers or GUI apps with a minimal PATH; op usually lives in Homebrew.
+os.environ["PATH"] = os.pathsep.join([str(Path.home() / "bin"), "/opt/homebrew/bin", "/usr/local/bin",
+                                      "/home/linuxbrew/.linuxbrew/bin", os.environ.get("PATH", "")])
+
+
+def fail(message: str) -> None:
+    sys.exit(f"lark-token: {message}")
 
 
 def op(field: str) -> str:
-    return subprocess.run([*OP, "read", f"{ITEM}/{field}"],
-                          check=True, capture_output=True, text=True).stdout.strip()
+    try:
+        return subprocess.run([*OP, "read", f"{ITEM}/{field}"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as e:
+        fail(f"cannot read {field} from 1Password: {getattr(e, 'stderr', '') or e}".strip())
 
 
-def token_request(body: dict) -> dict:
+def load() -> dict | None:
+    try:
+        return json.loads(STATE.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        fail(f"unreadable {STATE} ({e}); run lark-token login")
+
+
+def save(saved: dict) -> None:
+    # A fresh 0600 file in the same directory, renamed over the old one: never a moment with
+    # loose permissions, and readers see either the old token or the new one.
+    fd, tmp = tempfile.mkstemp(dir=STATE.parent, prefix=".token.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(saved, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, STATE)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+class locked:
+    """Exclusive lock on the token state across processes on this machine."""
+
+    def __enter__(self):
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.parent.chmod(0o700)
+        self.fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+
+    def __exit__(self, *exc):
+        os.close(self.fd)
+
+
+def token_request(body: dict, preset: str) -> dict:
     body |= {"client_id": op("App ID"), "client_secret": op("App Secret")}
-    req = urllib.request.Request("https://open.feishu.cn/open-apis/authen/v2/oauth/token",
-                                 data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        data = json.load(r)
+    req = urllib.request.Request(TOKEN_URL, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            data = json.load(e)
+        except ValueError:
+            data = {"code": e.code, "error_description": e.reason}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        fail(f"token request failed: {e}")
     if data.get("code") or "access_token" not in data:
-        sys.exit(f"token request failed: {data.get('code')} {data.get('error_description') or data.get('msg')}")
+        hint = "; run lark-token login" if body["grant_type"] == "refresh_token" else ""
+        fail(f"token request failed: {data.get('code')} {data.get('error_description') or data.get('msg')}{hint}")
     now = time.time()
-    saved = {"access_token": data["access_token"], "refresh_token": data["refresh_token"],
-             "expires_at": now + data["expires_in"],
-             "refresh_expires_at": now + data.get("refresh_token_expires_in", 0), "scope": data.get("scope", "")}
-    STATE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = STATE.with_suffix(".tmp")
-    tmp.touch(mode=0o600)
-    tmp.write_text(json.dumps(saved))
-    tmp.replace(STATE)
-    return saved
+    refresh_in = data.get("refresh_token_expires_in")
+    return {"access_token": data["access_token"], "refresh_token": data["refresh_token"],
+            "expires_at": now + data["expires_in"], "refresh_expires_at": refresh_in and now + refresh_in,
+            "scope": data.get("scope", ""), "preset": preset}
 
 
-def login() -> None:
+def parse(args: list[str], allowed: dict) -> dict:
+    opts = {k: v for k, (v, _) in allowed.items()}
+    while args:
+        flag = args.pop(0)
+        if flag not in allowed or not args:
+            fail(f"unexpected argument {flag!r}")
+        value = args.pop(0)
+        opts[flag] = allowed[flag][1](value)
+    preset = opts.get("--preset")
+    if preset is not None and preset not in PRESETS:
+        fail(f"unknown preset {preset!r} (readonly or readwrite)")
+    return opts
+
+
+def login(args: list[str]) -> None:
+    preset = parse(args, {"--preset": ("readonly", str)})["--preset"]
     state = secrets.token_urlsafe(16)
-    url = "https://accounts.feishu.cn/open-apis/authen/v1/authorize?" + urllib.parse.urlencode(
-        {"client_id": op("App ID"), "redirect_uri": REDIRECT, "scope": SCOPES, "state": state})
+    url = AUTHORIZE_URL + "?" + urllib.parse.urlencode(
+        {"client_id": op("App ID"), "redirect_uri": REDIRECT, "scope": " ".join(PRESETS[preset]), "state": state})
     print(url, flush=True)
     got = {}
 
@@ -85,22 +174,53 @@ def login() -> None:
     while "code" not in got and time.time() < deadline:
         server.handle_request()
     if "code" not in got:
-        sys.exit("no callback within 10 minutes")
-    saved = token_request({"grant_type": "authorization_code", "code": got["code"], "redirect_uri": REDIRECT})
-    print("ok, scopes:", saved["scope"])
+        fail("no callback within 10 minutes")
+    with locked():
+        saved = token_request({"grant_type": "authorization_code", "code": got["code"], "redirect_uri": REDIRECT},
+                              preset)
+        save(saved)
+    print(f"ok, {preset} scopes:", saved["scope"])
 
 
-def access() -> None:
-    if not STATE.exists():
-        sys.exit(f"no token at {STATE}; run lark-token login")
-    saved = json.loads(STATE.read_text())
-    if saved["expires_at"] - time.time() < 600:
-        saved = token_request({"grant_type": "refresh_token", "refresh_token": saved["refresh_token"]})
-    print(saved["access_token"])
+def current(preset: str | None, min_ttl: int) -> str:
+    with locked():
+        # Read inside the lock: another process may have just rotated the refresh token.
+        saved = load()
+        if saved is None:
+            fail(f"no token at {STATE}; run lark-token login")
+        have = saved.get("preset", "readonly")
+        missing = set(PRESETS[preset]) - set(PRESETS[have]) if preset else set()
+        if saved.get("scope"):
+            missing |= set(PRESETS[preset or have]) - set(saved["scope"].split()) - {"offline_access"}
+        if missing:
+            fail(f"the saved login lacks {' '.join(sorted(missing))}; make sure the app has them in the developer "
+                 f"console, then run lark-token login --preset {preset or have}")
+        now = time.time()
+        if saved["expires_at"] - now < min_ttl:
+            if saved.get("refresh_expires_at") and saved["refresh_expires_at"] <= now:
+                fail("the refresh token has expired; run lark-token login")
+            saved = token_request({"grant_type": "refresh_token", "refresh_token": saved["refresh_token"]}, have)
+            save(saved)
+        print(f"lark-token: access token valid until {time.strftime('%H:%M', time.localtime(saved['expires_at']))}",
+              file=sys.stderr)
+        return saved["access_token"]
+
+
+def access(args: list[str]) -> None:
+    opts = parse(args, {"--preset": (None, str), "--min-ttl": (600, int)})
+    print(current(opts["--preset"], opts["--min-ttl"]))
+
+
+def refresh(args: list[str]) -> None:
+    parse(args, {})
+    current(None, 7200)
 
 
 if __name__ == "__main__":
-    commands = {"login": login, "access": access}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
-        sys.exit("usage: lark-token login|access")
-    commands[sys.argv[1]]()
+    commands = {"login": login, "access": access, "refresh": refresh}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        sys.exit("usage: lark-token login|access|refresh [options]; see the docstring")
+    try:
+        commands[sys.argv[1]](sys.argv[2:])
+    except ValueError as e:
+        fail(str(e))
