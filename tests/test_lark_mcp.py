@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = 'fake-app-secret-0123'
@@ -128,6 +129,8 @@ class StubHandler(http.server.BaseHTTPRequestHandler):
 
 class LarkMcpTests(unittest.TestCase):
     def setUp(self):
+        path = os.environ['PATH']
+        self.addCleanup(lambda: self.assertEqual(os.environ['PATH'], path))
         tmp = tempfile.TemporaryDirectory(prefix='lark-mcp-test-')
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -170,9 +173,14 @@ class LarkMcpTests(unittest.TestCase):
                                'execute-template', source], check=True, capture_output=True, text=True).stdout
 
     def scopes(self, preset):
-        ns = {'__name__': 'lark_token'}
-        exec(compile((self.root/'lark-token.py').read_text(), 'lark-token', 'exec'), ns)
-        return ns['PRESETS'][preset]
+        if not hasattr(self, 'presets'):
+            # Loading the script prepends Homebrew to PATH; keep that out of this test process,
+            # where it would shadow the other suites' mocks.
+            ns = {'__name__': 'lark_token'}
+            with patch.dict(os.environ):
+                exec(compile((self.root/'lark-token.py').read_text(), 'lark-token', 'exec'), ns)
+            self.presets = ns['PRESETS']
+        return self.presets[preset]
 
     def save(self, expires_in, preset='readonly', refresh_in=604800, scope=None):
         self.state.parent.mkdir(parents=True, exist_ok=True)
