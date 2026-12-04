@@ -16,17 +16,18 @@ skill 教 agent 怎么做，MCP 给没有 shell 的客户端（如 Gemini 桌面
 
 ## 飞书（lark-mcp）
 
-`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，以登录用户本人的身份访问飞书
-（`--token-mode user_access_token`，不会退回应用身份）；`lark-token` 负责用户令牌的登录和刷新。
+`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，`readonly` 和 `readwrite` 以登录用户本人的身份访问飞书
+（`--token-mode user_access_token`，不会退回应用身份），`full` 见下表；`lark-token` 负责用户令牌的登录和刷新。
 两者都由 data `lark_op_item` 开启，见[配置](configuration.md#mcp)。
 
 | 预设 | 内容 |
 | --- | --- |
 | `readonly`（默认） | 读群和群成员、搜索消息和云文档，读文档、知识库、多维表格、日历、任务和评论 |
 | `readwrite` | `readonly` 的全部工具，另加新建和编辑文档（编辑可删改文档里的块和表格行列）、导入 Markdown、新建知识库节点、新建多维表格和表格、新增和更新记录、新建和修改日程、新建和修改任务（含添加成员和提醒）、评论文档和任务。不能分享或改协作者权限，也没有删除文件、记录、日程或任务的工具 |
+| `full` | 给受信任的无人值守 agent。沿用上游的预设组合（`preset.default` 等）加文档、知识库、多维表格、日历、任务的读写，包括读和发消息、建群、给文档加协作者；用上游的 `auto` 身份模式，只支持应用身份的工具（如读写消息）以应用身份调用。没有删除类工具。登录要求同 `readonly` |
 
 - 预设就是权限边界：`lark-mcp` 只接受 `--preset`，其他参数一律拒绝，客户端配置改不了工具白名单。
-- lark-mcp 0.5.1 把读消息（`im.v1.message.list/get`）和发消息工具只标为应用身份，用户身份模式下会被丢弃，两个预设都没有。
+- lark-mcp 0.5.1 把读消息（`im.v1.message.list/get`）和发消息工具只标为应用身份，用户身份模式下会被丢弃，`readonly` 和 `readwrite` 都没有；要读消息只能用 `full`。
 - App Secret 和用户令牌通过环境变量交给上游，不出现在命令行参数里。
 
 每台机器第一次使用：
@@ -61,7 +62,7 @@ refresh token，两台机器共用一份会互相顶掉。同一台机器上的�
 | Gemini 桌面 App | 设置自定义关联应用 → 本地 MCP，命令填 `/Users/<you>/bin/lark-mcp`；不勾 Allow full file access |
 | Claude Code | `claude mcp add -s user lark -- "$HOME/bin/lark-mcp"` |
 | Codex | `codex mcp add lark -- "$HOME/bin/lark-mcp"` |
-| 其他 MCP 客户端 | command 为 `/Users/<you>/bin/lark-mcp`（Linux 为 `/home/<you>/bin/lark-mcp`），需要写时 args 为 `["--preset", "readwrite"]` |
+| 其他 MCP 客户端 | command 为 `/Users/<you>/bin/lark-mcp`（Linux 为 `/home/<you>/bin/lark-mcp`），需要写时 args 为 `["--preset", "readwrite"]`，无人值守 agent 为 `["--preset", "full"]` |
 
 ## 飞书项目（lark-project-mcp）
 

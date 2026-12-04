@@ -1,12 +1,14 @@
 #!/bin/sh
 # Feishu (Lark) MCP server over stdio, acting as the signed-in user. See docs/mcp.md.
 #
-#   lark-mcp [--preset readonly|readwrite]
+#   lark-mcp [--preset readonly|readwrite|full]
 #
 # The preset is the hard limit on what a client can do, so no other arguments are accepted.
 # readonly (the default) only reads; readwrite is readonly plus writes to docs, wiki, bitable,
-# calendar, tasks and comments, without sharing or delete tools. Every call runs as the user from
-# `lark-token login`; without that token it refuses to start instead of acting as the app.
+# calendar, tasks and comments, without sharing or delete tools. Both run every call as the user from
+# `lark-token login`. full is for a trusted unattended agent: lark-mcp's auto token mode, so tools that
+# only work as the app (reading and sending messages) run as the app, plus sharing; still no delete
+# tools. Every preset needs the user token; without it the server refuses to start.
 # Only stdout carries the MCP stream, so every message here goes to stderr.
 set -eu
 # GUI apps start with a minimal PATH; npx, op and python3 usually live in Homebrew.
@@ -18,17 +20,21 @@ case $#:${1-} in
   0:) ;;
   2:--preset) preset=$2 ;;
   *)
-    echo "lark-mcp: usage: lark-mcp [--preset readonly|readwrite]" >&2
+    echo "lark-mcp: usage: lark-mcp [--preset readonly|readwrite|full]" >&2
     exit 2 ;;
 esac
 # Only tools that accept a user token: with --token-mode user_access_token lark-mcp drops the rest.
 readonly_tools=im.v1.chat.list,im.v1.chat.search,im.v1.chatMembers.get,search.v2.message.create,docx.builtin.search,docx.v1.document.rawContent,docx.v1.documentBlock.list,wiki.v2.space.getNode,wiki.v1.node.search,wiki.v2.spaceNode.list,bitable.v1.appTable.list,bitable.v1.appTableField.list,bitable.v1.appTableRecord.search,calendar.v4.calendar.primary,calendar.v4.calendarEvent.list,calendar.v4.calendarEvent.get,calendar.v4.freebusy.list,task.v2.task.list,task.v2.task.get,drive.v1.fileComment.list
+token_mode=user_access_token
 case $preset in
   readonly) tools=$readonly_tools ;;
   readwrite)
     tools=$readonly_tools,docx.v1.documentBlock.get,docx.v1.documentBlockChildren.get,docx.v1.document.create,docx.builtin.import,docx.v1.documentBlock.patch,docx.v1.documentBlock.batchUpdate,docx.v1.documentBlockChildren.create,docx.v1.documentBlockDescendant.create,drive.v1.fileComment.create,wiki.v2.spaceNode.create,bitable.v1.app.create,bitable.v1.appTable.create,bitable.v1.appTableRecord.create,bitable.v1.appTableRecord.update,bitable.v1.appTableRecord.batchUpdate,calendar.v4.calendarEvent.create,calendar.v4.calendarEvent.patch,task.v2.task.create,task.v2.task.patch,task.v2.task.addMembers,task.v2.task.addReminders,task.v2.comment.create ;;
+  full)
+    token_mode=auto
+    tools=preset.default,preset.doc.default,preset.base.default,preset.calendar.default,preset.task.default,im.v1.chat.list,im.v1.message.get,search.v2.message.create,docx.v1.document.create,docx.v1.documentBlock.list,docx.v1.documentBlock.get,docx.v1.documentBlockChildren.get,docx.v1.documentBlock.patch,docx.v1.documentBlock.batchUpdate,docx.v1.documentBlockChildren.create,docx.v1.documentBlockDescendant.create,drive.v1.fileComment.create,wiki.v2.spaceNode.list,wiki.v2.spaceNode.create,bitable.v1.appTableRecord.update,bitable.v1.appTableRecord.batchUpdate,calendar.v4.calendarEvent.list,calendar.v4.calendarEvent.patch,task.v2.task.list,task.v2.task.patch,task.v2.comment.create ;;
   *)
-    echo "lark-mcp: unknown preset '$preset' (readonly or readwrite)" >&2
+    echo "lark-mcp: unknown preset '$preset' (readonly, readwrite or full)" >&2
     exit 2 ;;
 esac
 
@@ -49,4 +55,4 @@ DOTENV_CONFIG_QUIET=true
 export APP_ID APP_SECRET USER_ACCESS_TOKEN DOTENV_CONFIG_QUIET
 unset LARK_TOOLS LARK_TOKEN_MODE LARK_DOMAIN
 exec npx -y @larksuiteoapi/lark-mcp@0.5.1 mcp -d https://open.feishu.cn -l zh \
-  --token-mode user_access_token -t "$tools"
+  --token-mode "$token_mode" -t "$tools"
