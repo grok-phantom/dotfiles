@@ -112,6 +112,8 @@ Roost 生命周期 hooks 已退役。旧开关为 true 或 false 时都只移除
 ## macOS、软件和验证边界
 
 Karabiner 只为配置中匹配的键盘把右 Option 映射为右 Command；不重映射 Caps Lock。
+在 Ghostty 中 Cmd+V 照常粘贴文本；剪贴板只有图片时，Karabiner 再补发 Ctrl+Option+V，
+让 Codex 粘贴图片。补发经过 System Events，首次使用需授予 Karabiner 辅助功能和自动化权限。
 系统偏好脚本提供 `--check` 预览、`--apply` 应用、`--restore` 恢复：
 设置 Safari 搜索、触控板轻点、关闭三指轻点查询、
 自动切换浅色/深色、Dock 图标大小 31、固定 Spaces 顺序、取消平铺窗口间距、
