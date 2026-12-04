@@ -1,6 +1,37 @@
 {
     "profiles": [
         {
+            "complex_modifications": {
+                "rules": [
+                    {
+                        "description": "Ghostty: Cmd+V pastes text; image-only clipboard sends Ctrl+Option+V for Codex",
+                        "manipulators": [
+                            {
+                                "conditions": [
+                                    {
+                                        "bundle_identifiers": ["^com\\.mitchellh\\.ghostty$"],
+                                        "type": "frontmost_application_if"
+                                    }
+                                ],
+                                "from": {
+                                    "key_code": "v",
+                                    "modifiers": { "mandatory": ["command"] }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "v",
+                                        "modifiers": ["command"]
+                                    },
+                                    {
+                                        "shell_command": "[ -z \"$(/usr/bin/pbpaste | /usr/bin/head -c 1)\" ] && /usr/bin/osascript -e 'clipboard info' | /usr/bin/grep -qE 'PNGf|TIFF|JPEG|GIFf|HEIC' && /usr/bin/osascript -e 'tell application \"System Events\" to key code 9 using {control down, option down}'"
+                                    }
+                                ],
+                                "type": "basic"
+                            }
+                        ]
+                    }
+                ]
+            },
             "devices": [
                 {
                     "identifiers": {
