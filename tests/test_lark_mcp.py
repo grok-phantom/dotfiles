@@ -245,6 +245,23 @@ class LarkMcpTests(unittest.TestCase):
                              if t != 'search.v2.message.create'))
         self.assertIn('docx.v1.documentBlock.patch', writes)
 
+    # full keeps an unattended agent's existing tools: auto token mode, so message tools run as the app.
+    def test_full_uses_auto_mode_and_serves_from_a_readonly_login(self):
+        self.save(7200, preset='readonly')
+        self.mcp('--preset', 'full')
+        argv, env = self.launched()
+        self.assertEqual(argv[argv.index('--token-mode') + 1], 'auto')
+        tools = argv[argv.index('-t') + 1].split(',')
+        self.assertIn('preset.default', tools)
+        self.assertIn('im.v1.message.get', tools)
+        self.assertFalse(any(re.search(r'\.(delete|batchDelete|remove)', t) for t in tools))
+        self.assertEqual(env['USER_ACCESS_TOKEN'], 'at-0')
+        for preset in ('readonly', 'readwrite'):
+            self.save(7200, preset='readwrite')
+            self.mcp('--preset', preset)
+            argv, _ = self.launched()
+            self.assertEqual(argv[argv.index('--token-mode') + 1], 'user_access_token', preset)
+
     # 2: each preset's login scopes cover its tools, readonly asks for no write scope.
     def test_login_scopes_cover_each_preset(self):
         for preset in ('readonly', 'readwrite'):

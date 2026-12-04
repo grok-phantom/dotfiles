@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Feishu (Lark) user token for lark-mcp. See docs/mcp.md.
 
-  lark-token login [--preset readonly|readwrite]
+  lark-token login [--preset readonly|readwrite|full]
         print an authorize URL for the preset's scopes, wait on localhost:3000 for the callback
         (on a remote host, open it through `ssh -L 3000:localhost:3000 <host>`)
   lark-token access [--preset P] [--min-ttl SECONDS]
@@ -53,6 +53,9 @@ PRESETS = {
         "calendar:calendar.event:create", "calendar:calendar.event:update", "task:task:writeonly",
         "task:personnel:writeonly", "task:comment:writeonly",
     ],
+    # full leans on the app identity and on whatever the user granted before; asking for more here
+    # would only fail where the app lacks a scope, so it asks for no more than readonly.
+    "full": READONLY,
 }
 # Started from timers or GUI apps with a minimal PATH; op usually lives in Homebrew.
 os.environ["PATH"] = os.pathsep.join([str(Path.home() / "bin"), "/opt/homebrew/bin", "/usr/local/bin",
@@ -142,7 +145,7 @@ def parse(args: list[str], allowed: dict) -> dict:
         opts[flag] = allowed[flag][1](value)
     preset = opts.get("--preset")
     if preset is not None and preset not in PRESETS:
-        fail(f"unknown preset {preset!r} (readonly or readwrite)")
+        fail(f"unknown preset {preset!r} (readonly, readwrite or full)")
     return opts
 
 
