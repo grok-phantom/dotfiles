@@ -81,7 +81,7 @@ Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 not
 | 键 | 默认 / 开启条件 | 作用 |
 | --- | --- | --- |
 | `lark_op_item` | 未设置时不部署 `~/bin/lark-mcp`、`~/bin/lark-token` | 飞书应用凭据所在的 1Password 条目，如 `op://<vault>/<item>`，其中要有 `App ID` 和 `App Secret` 字段 |
-| `lark_op_command` | `op` | 读取 1Password 用的命令前缀，飞书和飞书项目共用；无人值守主机可换成包装了服务账号的命令 |
+| `lark_op_command` | `op` | 读取 1Password 用的命令前缀，飞书和飞书项目共用。`op` 走桌面 App 授权，只适合在终端里用；无人值守主机和给 GUI 客户端（Gemini、Orca）用的机器设为 `op-automation op`，见 [MCP 服务](mcp.md#1password-服务账号) |
 | `lark_project_op_ref` | 未设置时不部署 `~/bin/lark-project-mcp` | 飞书项目用户令牌的 1Password 字段引用，如 `op://<vault>/<item>/token` |
 
 用法和客户端登记见 [MCP 服务](mcp.md)。

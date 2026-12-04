@@ -1,0 +1,36 @@
+#!/bin/sh
+# Run a command as the 1Password service account, for tools that cannot use the desktop app:
+# timers, SSH sessions and processes that GUI apps start (the desktop app integration refuses them).
+# The service account should reach only the vault meant for automation. See docs/mcp.md.
+#
+#   op-automation op read 'op://<vault>/<item>/<field>'
+#
+# The token comes from, in order: OP_SERVICE_ACCOUNT_TOKEN already set; ~/.config/op/service-account.cred
+# (systemd-creds, Linux; encrypt with --name=op-service-account); ~/.config/op/service-account-token
+# (plain file, must be 0600, as on macOS).
+set -eu
+die() { echo "op-automation: $*" >&2; exit 1; }
+[ "$#" -gt 0 ] || die "usage: op-automation command [args...]"
+# GUI apps and timers start with a minimal PATH; op usually lives in Homebrew.
+PATH="$HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+export PATH
+
+if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+  dir="$HOME/.config/op"
+  if [ -f "$dir/service-account.cred" ]; then
+    OP_SERVICE_ACCOUNT_TOKEN=$(systemd-creds decrypt --user --name=op-service-account "$dir/service-account.cred" -) \
+      || die "cannot decrypt $dir/service-account.cred"
+  elif [ -f "$dir/service-account-token" ]; then
+    [ -O "$dir/service-account-token" ] || die "$dir/service-account-token is not owned by $(id -un)"
+    case $(ls -l "$dir/service-account-token") in
+      -rw-------*) ;;
+      *) die "$dir/service-account-token must be mode 0600" ;;
+    esac
+    OP_SERVICE_ACCOUNT_TOKEN=$(cat "$dir/service-account-token")
+  else
+    die "no service account token: set OP_SERVICE_ACCOUNT_TOKEN, or create $dir/service-account.cred or $dir/service-account-token"
+  fi
+  [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ] || die "the service account token is empty"
+fi
+export OP_SERVICE_ACCOUNT_TOKEN
+exec "$@"

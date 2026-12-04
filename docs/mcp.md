@@ -14,6 +14,29 @@ skill 教 agent 怎么做，MCP 给没有 shell 的客户端（如 Gemini 桌面
 - 客户端里的登记（GUI 表单、`claude mcp add`、`codex mcp add`、`~/.gemini/settings.json`）各机自己做，
   命令写包装脚本的绝对路径。
 
+## 1Password 服务账号
+
+`op` 默认经 1Password 桌面 App 授权：每次读取都可能弹窗，而 GUI App（如 Gemini）拉起的进程、定时任务和
+SSH 会话根本连不上桌面 App，报 `1Password CLI couldn't connect to the 1Password desktop app`。所以 MCP
+包装脚本读密钥时用 `op-automation op`：它以服务账号身份运行命令，不经过桌面 App。服务账号只应能读专门给
+自动化用的 vault，MCP 需要的凭据放在那里。
+
+`op-automation` 按顺序找令牌：已设置的 `OP_SERVICE_ACCOUNT_TOKEN`；`~/.config/op/service-account.cred`
+（Linux，systemd-creds 加密）；`~/.config/op/service-account-token`（明文文件，必须 0600，macOS 用这个）。
+准备一台机器（令牌从 1Password 里服务账号的条目取）：
+
+```sh
+# macOS
+install -m 600 /dev/null ~/.config/op/service-account-token
+op read 'op://<vault>/<service account item>/credential' > ~/.config/op/service-account-token
+# Linux
+op read 'op://<vault>/<service account item>/credential' |
+  systemd-creds encrypt --user --name=op-service-account - ~/.config/op/service-account.cred
+```
+
+再把 data `lark_op_command` 设为 `op-automation op`，`chezmoi apply`。验证：
+`op-automation op whoami` 应显示 `SERVICE_ACCOUNT`。
+
 ## 飞书（lark-mcp）
 
 `lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，`readonly` 和 `readwrite` 以登录用户本人的身份访问飞书
