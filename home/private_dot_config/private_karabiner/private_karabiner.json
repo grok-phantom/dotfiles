@@ -15,7 +15,7 @@
                                 ],
                                 "from": {
                                     "key_code": "v",
-                                    "modifiers": { "mandatory": ["command"] }
+                                    "modifiers": { "mandatory": ["command"], "optional": ["caps_lock"] }
                                 },
                                 "to": [
                                     {
