@@ -65,8 +65,9 @@ op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 
 - **双身份工具（36 个）省略 `useUAT` 时以应用身份执行**，包括文档、知识库、多维表格、日历、任务的写入，以及
   给文档加协作者（`drive.v1.permissionMember.create`，可授予 `full_access`）。这时能做什么取决于飞书应用的 scope、
   机器人所在的群和资源本身的权限，不受用户令牌只读 scope 和用户本人可见范围的限制。要以用户身份调用，须显式
-  传 `useUAT: true`；`full` 的登录只授权 `readonly` 的 scope，所以写入类工具带 `useUAT: true` 会因用户授权不足
-  报错，上游不会改用应用身份重试。
+  传 `useUAT: true`，能否写入取决于用户令牌实际授予的 scope：`full` 只要求 `readonly` 的授权，只这样登录时写入类
+  工具带 `useUAT: true` 会因授权不足报错；之前用 `readwrite` 登录过的机器，令牌带写入 scope，同样的调用会以用户
+  身份写成。上游不会在报错后改用应用身份重试。
 - **仅用户工具（4 个）必须传 `useUAT: true`**：`docx.builtin.search`、`wiki.v1.node.search`、
   `search.v2.message.create`、`task.v2.task.list`。省略时上游按应用身份调用，不把用户令牌交给处理器，调用会失败
   （如 `docx.builtin.search` 返回“当前未配置 userAccessToken”），哪怕 `lark-mcp` 已经导出了有效的用户令牌。
@@ -85,7 +86,9 @@ op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 
 {"name": "im_v1_message_list", "arguments": {"params": {"container_id_type": "chat", "container_id": "<chat_id>"}}}
 ```
 
-如果只想让消息类工具用应用身份、其余工具都以用户身份执行，就不要用 `full`：`readonly` 和 `readwrite` 固定用户身份。
+现有预设都没有服务端强制的混合身份：`readonly` 和 `readwrite` 固定用户身份，但没有读、发消息的工具；`full`
+有消息工具，但其余工具用哪个身份只看每次调用是否带 `useUAT: true`。在 `full` 里约定支持用户身份的工具都带
+`useUAT: true`，只是客户端约定，不是身份隔离保证：漏传或被改动的调用仍会以应用身份执行。
 
 每台机器第一次使用：
 
