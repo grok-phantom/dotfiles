@@ -1,0 +1,63 @@
+#!/bin/sh
+# Store or rotate the 1Password service account token that op-automation reads. See docs/mcp.md.
+#
+#   op-automation-store [--file|--cred] 'op://<vault>/<service account item>/credential'
+#
+# Reads the token with `op read` (your own sign-in, so run it in a terminal), then replaces the store
+# atomically: a private temporary file in the same directory is renamed over the old one only after
+# the read (and for --cred the encryption) succeeded and produced something. On any failure the old
+# file keeps its content and permissions, and the temporary file is removed.
+#
+#   --cred  ~/.config/op/service-account.cred, encrypted with `systemd-creds --user`, which needs
+#           systemd 256 or later (Ubuntu 24.04 has 255, so it cannot)
+#   --file  ~/.config/op/service-account-token, a 0600 plain file: macOS, and Linux before systemd 256
+#
+# Without either flag it picks --cred where systemd-creds supports --user, otherwise --file.
+set -eu
+umask 077
+die() { echo "op-automation-store: $*" >&2; exit 1; }
+# op usually lives in Homebrew; keep the caller's PATH first.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"
+
+creds_has_user() {
+  command -v systemd-creds >/dev/null 2>&1 || return 1
+  version=$(systemd-creds --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')
+  [ -n "$version" ] && [ "$version" -ge 256 ]
+}
+
+mode=
+case ${1-} in
+  --file | --cred) mode=${1#--}; shift ;;
+esac
+[ "$#" -eq 1 ] && [ -n "$1" ] || die "usage: op-automation-store [--file|--cred] 'op://<vault>/<item>/<field>'"
+ref=$1
+if [ -z "$mode" ]; then
+  if creds_has_user; then mode=cred; else mode=file; fi
+elif [ "$mode" = cred ] && ! creds_has_user; then
+  die "--cred needs systemd-creds --user (systemd 256 or later); use --file"
+fi
+
+dir="$HOME/.config/op"
+mkdir -p "$dir"
+chmod 700 "$dir"
+tmp=$(mktemp "$dir/.service-account.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+token=$(op read "$ref") || die "op read failed; nothing changed"
+[ -n "$token" ] || die "op read returned nothing; nothing changed"
+if [ "$mode" = cred ]; then
+  target="$dir/service-account.cred"
+  printf '%s' "$token" | systemd-creds encrypt --user --name=op-service-account - "$tmp" \
+    || die "systemd-creds encrypt failed; nothing changed"
+else
+  target="$dir/service-account-token"
+  printf '%s\n' "$token" >"$tmp"
+fi
+[ -s "$tmp" ] || die "nothing was written; nothing changed"
+chmod 600 "$tmp"
+mv -f "$tmp" "$target"
+echo "stored the service account token in $target"
+if [ "$mode" = file ] && [ -e "$dir/service-account.cred" ]; then
+  echo "note: $dir/service-account.cred exists and op-automation reads it first; remove it to use this file" >&2
+fi

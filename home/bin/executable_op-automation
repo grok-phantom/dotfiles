@@ -6,8 +6,9 @@
 #   op-automation op read 'op://<vault>/<item>/<field>'
 #
 # The token comes from, in order: OP_SERVICE_ACCOUNT_TOKEN already set; ~/.config/op/service-account.cred
-# (systemd-creds, Linux; encrypt with --name=op-service-account); ~/.config/op/service-account-token
-# (plain file, must be 0600, as on macOS).
+# (Linux with systemd 256 or later, `systemd-creds --user`, name op-service-account);
+# ~/.config/op/service-account-token (plain file, must be 0600: macOS, and Linux before systemd 256
+# such as Ubuntu 24.04). Store or rotate either with op-automation-store.
 set -eu
 die() { echo "op-automation: $*" >&2; exit 1; }
 [ "$#" -gt 0 ] || die "usage: op-automation command [args...]"

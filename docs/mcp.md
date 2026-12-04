@@ -22,17 +22,21 @@ SSH 会话根本连不上桌面 App，报 `1Password CLI couldn't connect to the
 自动化用的 vault，MCP 需要的凭据放在那里。
 
 `op-automation` 按顺序找令牌：已设置的 `OP_SERVICE_ACCOUNT_TOKEN`；`~/.config/op/service-account.cred`
-（Linux，systemd-creds 加密）；`~/.config/op/service-account-token`（明文文件，必须 0600，macOS 用这个）。
-准备一台机器（令牌从 1Password 里服务账号的条目取）：
+（systemd-creds 加密，`systemd-creds --user` 要 systemd 256 起，Ubuntu 24.04 自带的 255 不行）；
+`~/.config/op/service-account-token`（明文文件，必须 0600：macOS，以及 systemd 256 之前的 Linux，
+如 Ubuntu 24.04）。
+
+准备或轮换都用 `op-automation-store`，在终端里运行（它用你自己的 `op` 登录读服务账号条目）：
 
 ```sh
-# macOS
-install -m 600 /dev/null ~/.config/op/service-account-token
-op read 'op://<vault>/<service account item>/credential' > ~/.config/op/service-account-token
-# Linux
-op read 'op://<vault>/<service account item>/credential' |
-  systemd-creds encrypt --user --name=op-service-account - ~/.config/op/service-account.cred
+op-automation-store 'op://<vault>/<service account item>/credential'          # 自动选：支持 --user 用 .cred，否则用 0600 文件
+op-automation-store --file 'op://<vault>/<service account item>/credential'   # 指定明文文件（macOS、Ubuntu 24.04）
+op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 指定加密凭据（systemd 256+）
 ```
+
+它先建好 0700 的 `~/.config/op`，在同一目录建私有临时文件；`op read` 成功且非空（`--cred` 还要加密成功、
+输出非空）后才 `mv` 原子替换，新文件 0600。任何一步失败都退出，旧文件的内容和权限不变，临时文件删除。
+不要用 `> 文件` 直接重定向 `op read`：shell 会先截断旧文件，读取失败就只剩空文件。
 
 再把 data `lark_op_command` 设为 `op-automation op`，`chezmoi apply`。验证：
 `op-automation op whoami` 应显示 `SERVICE_ACCOUNT`。
