@@ -24,7 +24,7 @@
 | 远程主机 | SSH 内签名、转发 agent、无人值守 Git | [远程开发说明](multi-mac.md#远程开发主机) |
 | Claude / Codex | Claude 代理、无人值守 Git、旧 hooks 清理；按目标合并已有应用设置 | [Claude 模板](../home/private_dot_claude/modify_private_settings.json)、[Codex hooks](../home/dot_codex/modify_private_hooks.json)、[notify 迁移](../home/dot_codex/modify_private_config.toml) |
 | Agent skills | Claude Code 与 Codex 共用的通用 skill：自写和本地改编的提交在仓库里，与上游一致的列出官方安装命令；另含 Matt Pocock 的 Codex 插件源 | [skill 正本](../home/dot_agents/skills)、[说明](agent-skills.md) |
-| MCP 服务 | 按机器开启的本地 MCP 包装脚本：固定版本、补全 PATH、经 1Password 服务账号（`op-automation`）读密钥；飞书 MCP 带只读和读写两档工具预设，另有飞书项目官方 MCP | [lark-mcp](../home/bin/executable_lark-mcp.tmpl)、[lark-token](../home/bin/executable_lark-token.tmpl)、[lark-project-mcp](../home/bin/executable_lark-project-mcp.tmpl)、[op-automation](../home/bin/executable_op-automation)、[op-automation-store](../home/bin/executable_op-automation-store)、[说明](mcp.md) |
+| MCP 服务 | 按机器开启的本地 MCP 包装脚本：固定版本、补全 PATH、经 1Password 服务账号（`op-automation`）读密钥；飞书 MCP 带只读、读写两档用户身份预设和给无人值守 agent 的 `full`（默认应用身份），另有飞书项目官方 MCP | [lark-mcp](../home/bin/executable_lark-mcp.tmpl)、[lark-token](../home/bin/executable_lark-token.tmpl)、[lark-project-mcp](../home/bin/executable_lark-project-mcp.tmpl)、[op-automation](../home/bin/executable_op-automation)、[op-automation-store](../home/bin/executable_op-automation-store)、[说明](mcp.md) |
 | macOS 偏好 | Karabiner 指定键盘映射；独立手动系统偏好脚本 | [Karabiner](../home/private_dot_config/private_karabiner/private_karabiner.json)、[macOS 脚本](../scripts/manual/macos-defaults.sh) |
 | 开发小工具 | JSON 格式化、TCP 监听检查、HTTP 文件服务、直连/代理比较 | [命令速查](commands.md#开发小工具) |
 | 验证与维护 | 本地隔离测试、缓存集成、运行时检查、终端检查、CI、秘密扫描、Dependabot | [测试说明](testing.md)、[分支维护](branches.md) |
