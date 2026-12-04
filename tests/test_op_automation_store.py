@@ -125,8 +125,21 @@ class OpAutomationStoreTests(unittest.TestCase):
         self.assertIn('reads it first', note)
 
     def test_usage_errors(self):
-        for args in ((), ('--file',), ('--cred', ''), ('--other', 'op://v/i/f'), ('a', 'b')):
-            self.assertIn('usage', self.run_(*args, okay=False).stderr)
+        for args in ((), ('--file',), ('--cred', ''), ('--other', 'op://v/i/f'), ('a', 'b'), ('--file', '--help'),
+                     ('--cred', '-h'), ('op:/v/i/f',), ('op://',), ('read',)):
+            self.assertIn('usage', self.run_(*args, okay=False).stderr, args)
+        self.assertFalse((self.root/'op-args').exists())  # op never ran
+
+    def test_help_prints_usage_and_never_touches_the_token(self):
+        token = self.old('service-account-token', 0o600)
+        cred = self.old('service-account.cred', 0o600)
+        for flag in ('--help', '-h'):
+            result = self.run_(flag)
+            self.assertIn('usage', result.stdout)
+        self.assertFalse((self.root/'op-args').exists())
+        for path in (token, cred):
+            self.assertEqual((path.read_text(), self.mode(path)), ('old\n', 0o600))
+        self.assert_no_temp()
 
 
 if __name__ == '__main__':

@@ -25,12 +25,22 @@ creds_has_user() {
   [ -n "$version" ] && [ "$version" -ge 256 ]
 }
 
+usage="usage: op-automation-store [--file|--cred] 'op://<vault>/<item>/<field>'"
+case ${1-} in
+  -h | --help) echo "$usage"; exit 0 ;;
+esac
 mode=
 case ${1-} in
   --file | --cred) mode=${1#--}; shift ;;
 esac
-[ "$#" -eq 1 ] && [ -n "$1" ] || die "usage: op-automation-store [--file|--cred] 'op://<vault>/<item>/<field>'"
+[ "$#" -eq 1 ] || die "$usage"
 ref=$1
+# Only a secret reference: anything else (a stray option such as --help) would make `op read`
+# print text and exit 0, and that text would replace the token.
+case $ref in
+  op://?*) ;;
+  *) die "$usage" ;;
+esac
 if [ -z "$mode" ]; then
   if creds_has_user; then mode=cred; else mode=file; fi
 elif [ "$mode" = cred ] && ! creds_has_user; then
