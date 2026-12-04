@@ -70,6 +70,15 @@ Library/**
 {{   end }}
 {{ end }}
 
+{{/* The Feishu MCP wrappers are opt-in per machine through the 1Password references in data. */}}
+{{ if not (get . "lark_op_item") }}
+bin/lark-mcp
+bin/lark-token
+{{ end }}
+{{ if not (get . "lark_project_op_ref") }}
+bin/lark-project-mcp
+{{ end }}
+
 {{/* Either legacy roost_hooks value enables cleanup; absent means Codex is unmanaged. */}}
 {{ if not (hasKey . "roost_hooks") }}
 .codex

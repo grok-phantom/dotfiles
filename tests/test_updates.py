@@ -482,6 +482,31 @@ class TemplateTests(Fixture):
                  for p in (home/'private_dot_claude/skills').iterdir()}
         self.assertEqual(links, {n: '../../.agents/skills/'+n for n in skills})
 
+    def test_lark_mcps_are_opt_in_and_render_op_command(self):
+        names = ('bin/lark-mcp', 'bin/lark-token')
+        contents = json.loads(self.chezmoi('full', 'config', 'dump', '--format=json').stdout)
+        self.assertFalse(any(n in contents for n in names))
+        for extra, command in (({'lark_op_item': 'op://Vault/Item'}, 'op'),
+                               ({'lark_op_item': 'op://Vault/Item', 'lark_op_command': 'wrapped op'}, 'wrapped op')):
+            contents = json.loads(self.chezmoi('full', 'config', 'dump', '--format=json', extra=extra).stdout)
+            mcp, token = (contents[n]['contents'] for n in names)
+            self.assertIn(f"{command} read 'op://Vault/Item/'\"$1\"", mcp)
+            self.assertIn(f'OP = shlex.split("{command}")', token)
+            self.assertIn('ITEM = "op://Vault/Item"', token)
+            script = self.root/'lark-mcp'
+            script.write_text(mcp)
+            self.cmd(['sh', '-n', script])
+            compile(token, 'lark-token', 'exec')
+            self.assertNotIn('bin/lark-project-mcp', contents)
+        extra = {'lark_project_op_ref': 'op://Vault/Project/token', 'lark_op_command': 'wrapped op'}
+        contents = json.loads(self.chezmoi('full', 'config', 'dump', '--format=json', extra=extra).stdout)
+        self.assertFalse(any(n in contents for n in names))
+        project = contents['bin/lark-project-mcp']['contents']
+        self.assertIn("MCP_USER_TOKEN=$(wrapped op read 'op://Vault/Project/token')", project)
+        script = self.root/'lark-project-mcp'
+        script.write_text(project)
+        self.cmd(['sh', '-n', script])
+
     def test_linux_template_platform_guards(self):
         extra = {'chezmoi': {'os':'linux','arch':'arm64','osRelease':{'id':'ubuntu'}}, 'osid':'linux-ubuntu'}
         contents = json.loads(self.chezmoi('full','config','dump','--format=json',extra=extra).stdout)

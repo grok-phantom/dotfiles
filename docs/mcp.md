@@ -1,0 +1,82 @@
+# MCP 服务
+
+本地 MCP（客户端用一条命令启动、走 stdio 的服务器）和 skill 一样属于每台机器的 agent 环境，
+由这个仓库统一维护启动脚本，各客户端只引用脚本路径。和 skill 的分工见 [Agent skills](agent-skills.md)：
+skill 教 agent 怎么做，MCP 给没有 shell 的客户端（如 Gemini 桌面 App）提供能力，并用工具白名单
+做硬性的权限边界。
+
+约定：
+
+- 每个 MCP 一个 `~/bin/<name>-mcp` 之类的包装脚本，负责固定版本、补全 PATH（GUI App 启动的进程
+  PATH 很短）、从 1Password 读取密钥，再 `exec` 真正的服务器。stdout 只留给 MCP 协议，提示一律写 stderr。
+- 密钥只用 `op://` 引用，写在本机 chezmoi data 里，不进仓库。
+- 按机器开启：data 里没有对应键时，脚本不会被部署。
+- 客户端里的登记（GUI 表单、`claude mcp add`、`codex mcp add`、`~/.gemini/settings.json`）各机自己做，
+  命令写包装脚本的绝对路径。
+
+## 飞书（lark-mcp）
+
+`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，以登录用户本人的身份访问飞书
+（`--token-mode user_access_token`，不会退回应用身份）；`lark-token` 负责用户令牌的登录和刷新。
+两者都由 data `lark_op_item` 开启，见[配置](configuration.md#mcp)。
+
+| 预设 | 内容 |
+| --- | --- |
+| `readonly`（默认） | 读群和群成员、搜索消息和云文档，读文档、知识库、多维表格、日历、任务和评论 |
+| `readwrite` | `readonly` 的全部工具，另加新建和编辑文档（编辑可删改文档里的块和表格行列）、导入 Markdown、新建知识库节点、新建多维表格和表格、新增和更新记录、新建和修改日程、新建和修改任务（含添加成员和提醒）、评论文档和任务。不能分享或改协作者权限，也没有删除文件、记录、日程或任务的工具 |
+
+- 预设就是权限边界：`lark-mcp` 只接受 `--preset`，其他参数一律拒绝，客户端配置改不了工具白名单。
+- lark-mcp 0.5.1 把读消息（`im.v1.message.list/get`）和发消息工具只标为应用身份，用户身份模式下会被丢弃，两个预设都没有。
+- App Secret 和用户令牌通过环境变量交给上游，不出现在命令行参数里。
+
+每台机器第一次使用：
+
+```sh
+lark-token login                     # 打开输出的链接授权 readonly；远程主机经 ssh -L 3000:localhost:3000 <host> 打开
+lark-token login --preset readwrite  # 需要写时改用这条；readwrite 的授权同时满足 readonly
+lark-token access >/dev/null         # 成功即可，stderr 会显示令牌有效期
+```
+
+登录只申请所选预设需要的 scope（列表在 `lark-token` 里，按工具在飞书开放平台文档中的权限要求取最窄的一项），
+飞书应用要先在开发者后台开通这些权限。从 `readonly` 换到 `readwrite` 时，`lark-mcp --preset readwrite`
+会因授权不足拒绝启动并提示，重新跑一次 `lark-token login --preset readwrite` 即可。
+
+令牌存在 `~/.local/state/lark/token.json`，**每台机器各自登录，不要复制**：飞书每次刷新都会轮换
+refresh token，两台机器共用一份会互相顶掉。同一台机器上的多个客户端同时启动时，`lark-token` 用文件锁
+串行刷新并在锁内重读，不会重复消耗同一个 refresh token。
+
+有效期和恢复：
+
+- access token 约 2 小时。上游拿到的是固定令牌，运行中不会刷新，所以 `lark-mcp` 启动时保证至少还剩 1 小时，
+  不够就先刷新。长驻客户端（如 Gemini 桌面 App）超过有效期后，调用会返回
+  `user_access_token is invalid or expired`；在客户端里重启或重连这个 MCP 服务器即可（Claude Code 用
+  `/mcp` 重连，Codex 开新会话，Gemini App 重启），启动时会自动刷新，不需要重新登录。
+- refresh token 约一周过期，过期后只能重新 `lark-token login`。不常用的机器可以每天跑一次
+  `lark-token refresh`：它只刷新，不在 stdout 输出令牌，适合定时任务，自带 Homebrew 的 PATH。
+
+登记到客户端（命令都写绝对路径，客户端直接执行，不展开 `~`）：
+
+| 客户端 | 登记方式 |
+| --- | --- |
+| Gemini 桌面 App | 设置自定义关联应用 → 本地 MCP，命令填 `/Users/<you>/bin/lark-mcp`；不勾 Allow full file access |
+| Claude Code | `claude mcp add -s user lark -- "$HOME/bin/lark-mcp"` |
+| Codex | `codex mcp add lark -- "$HOME/bin/lark-mcp"` |
+| 其他 MCP 客户端 | command 为 `/Users/<you>/bin/lark-mcp`（Linux 为 `/home/<you>/bin/lark-mcp`），需要写时 args 为 `["--preset", "readwrite"]` |
+
+## 飞书项目（lark-project-mcp）
+
+`lark-project-mcp` 启动飞书项目官方的 `@lark-project/mcp`，以令牌所属用户的身份访问飞书项目。
+由 data `lark_project_op_ref` 开启，见[配置](configuration.md#mcp)。
+
+- 用户令牌在飞书项目里生成后存进 1Password，脚本每次启动时读取；没有本地令牌文件，多台机器共用同一个令牌
+  不会互相影响。令牌失效时在飞书项目里重新生成，更新 1Password 即可。
+- 包装脚本不接受任何参数：上游的 `--debug` 会把带令牌的请求头写进权限 0644 的日志。
+  上游进入 stdio 后会在 stderr 打一条 `[ERROR] MCP Server running on stdio`，那是正常启动，不是错误。
+- 工具由官方服务器决定，没有本地白名单。写操作（建工作项、流转状态、改字段、评论）的约束要靠客户端
+  或 agent 自己的规则。
+
+| 客户端 | 登记方式 |
+| --- | --- |
+| Gemini 桌面 App | 本地 MCP，命令填 `/Users/<you>/bin/lark-project-mcp` |
+| Claude Code | `claude mcp add -s user lark-project -- "$HOME/bin/lark-project-mcp"` |
+| Codex | `codex mcp add lark-project -- "$HOME/bin/lark-project-mcp"` |

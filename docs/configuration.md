@@ -76,6 +76,16 @@ Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 not
 需要迁移时只替换 notify 项，不会重写整份 TOML。
 登录凭据、会话、记忆、其他 Codex 设置和 Roost 程序本身由各工具维护。
 
+## MCP
+
+| 键 | 默认 / 开启条件 | 作用 |
+| --- | --- | --- |
+| `lark_op_item` | 未设置时不部署 `~/bin/lark-mcp`、`~/bin/lark-token` | 飞书应用凭据所在的 1Password 条目，如 `op://<vault>/<item>`，其中要有 `App ID` 和 `App Secret` 字段 |
+| `lark_op_command` | `op` | 读取 1Password 用的命令前缀，飞书和飞书项目共用；无人值守主机可换成包装了服务账号的命令 |
+| `lark_project_op_ref` | 未设置时不部署 `~/bin/lark-project-mcp` | 飞书项目用户令牌的 1Password 字段引用，如 `op://<vault>/<item>/token` |
+
+用法和客户端登记见 [MCP 服务](mcp.md)。
+
 ## 运行时环境变量与本机文件
 
 这些是命令启动时的参数，不需要写入 chezmoi data。
