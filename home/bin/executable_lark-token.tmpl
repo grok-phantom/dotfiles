@@ -53,8 +53,9 @@ PRESETS = {
         "calendar:calendar.event:create", "calendar:calendar.event:update", "task:task:writeonly",
         "task:personnel:writeonly", "task:comment:writeonly",
     ],
-    # full leans on the app identity and on whatever the user granted before; asking for more here
-    # would only fail where the app lacks a scope, so it asks for no more than readonly.
+    # full runs calls as the app unless they pass useUAT: true, so it asks for no more than readonly:
+    # enough for its user-only searches and user reads. An earlier readwrite login also serves full and
+    # keeps its write scopes, so useUAT: true writes then succeed as the user.
     "full": READONLY,
 }
 # Started from timers or GUI apps with a minimal PATH; op usually lives in Homebrew.

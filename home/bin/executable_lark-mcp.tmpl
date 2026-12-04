@@ -1,14 +1,16 @@
 #!/bin/sh
-# Feishu (Lark) MCP server over stdio, acting as the signed-in user. See docs/mcp.md.
+# Feishu (Lark) MCP server over stdio. See docs/mcp.md.
 #
 #   lark-mcp [--preset readonly|readwrite|full]
 #
 # The preset is the hard limit on what a client can do, so no other arguments are accepted.
 # readonly (the default) only reads; readwrite is readonly plus writes to docs, wiki, bitable,
 # calendar, tasks and comments, without sharing or delete tools. Both run every call as the user from
-# `lark-token login`. full is for a trusted unattended agent: lark-mcp's auto token mode, so tools that
-# only work as the app (reading and sending messages) run as the app, plus sharing; still no delete
-# tools. Every preset needs the user token; without it the server refuses to start.
+# `lark-token login`. full is for a trusted unattended agent and adds messages and sharing, in
+# lark-mcp's auto token mode: a call runs as the user only with useUAT: true, otherwise as the app.
+# So tools that take either identity, writes and adding collaborators included, run as the app by
+# default; the four user-only tools fail without useUAT: true. No standalone delete tools.
+# Every preset needs the user token; without it the server refuses to start.
 # Only stdout carries the MCP stream, so every message here goes to stderr.
 set -eu
 # GUI apps start with a minimal PATH; npx, op and python3 usually live in Homebrew.

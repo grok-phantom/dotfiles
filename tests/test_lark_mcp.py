@@ -245,7 +245,8 @@ class LarkMcpTests(unittest.TestCase):
                              if t != 'search.v2.message.create'))
         self.assertIn('docx.v1.documentBlock.patch', writes)
 
-    # full keeps an unattended agent's existing tools: auto token mode, so message tools run as the app.
+    # full keeps an unattended agent's existing tools in auto token mode: calls run as the app unless
+    # they pass useUAT: true, so message tools work and dual-identity tools default to the app.
     def test_full_uses_auto_mode_and_serves_from_a_readonly_login(self):
         self.save(7200, preset='readonly')
         self.mcp('--preset', 'full')

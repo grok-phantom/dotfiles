@@ -51,11 +51,44 @@ op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 
 | --- | --- |
 | `readonly`（默认） | 读群和群成员、搜索消息和云文档，读文档、知识库、多维表格、日历、任务和评论 |
 | `readwrite` | `readonly` 的全部工具，另加新建和编辑文档（编辑可删改文档里的块和表格行列）、导入 Markdown、新建知识库节点、新建多维表格和表格、新增和更新记录、新建和修改日程、新建和修改任务（含添加成员和提醒）、评论文档和任务。不能分享或改协作者权限，也没有删除文件、记录、日程或任务的工具 |
-| `full` | 给受信任的无人值守 agent。沿用上游的预设组合（`preset.default` 等）加文档、知识库、多维表格、日历、任务的读写，包括读和发消息、建群、给文档加协作者；用上游的 `auto` 身份模式，只支持应用身份的工具（如读写消息）以应用身份调用。没有删除类工具。登录要求同 `readonly` |
+| `full` | 给受信任的无人值守 agent。沿用上游的预设组合（`preset.default` 等）加文档、知识库、多维表格、日历、任务的读写，包括读和发消息、建群、给文档加协作者。用上游的 `auto` 身份模式，**多数工具默认以应用身份执行**，见下文 [`full` 的调用身份](#full-的调用身份)。没有删除文件、记录、日程、任务或协作者的独立工具，但和 `readwrite` 一样，编辑可删改文档里的块和表格行列。登录要求同 `readonly` |
 
 - 预设就是权限边界：`lark-mcp` 只接受 `--preset`，其他参数一律拒绝，客户端配置改不了工具白名单。
 - lark-mcp 0.5.1 把读消息（`im.v1.message.list/get`）和发消息工具只标为应用身份，用户身份模式下会被丢弃，`readonly` 和 `readwrite` 都没有；要读消息只能用 `full`。
 - App Secret 和用户令牌通过环境变量交给上游，不出现在命令行参数里。
+
+### `full` 的调用身份
+
+`auto` 模式下，上游每次调用都按参数 `useUAT` 选身份，省略即为 `false`，也就是应用身份；用户令牌只在
+`useUAT: true` 时使用。`full` 去重后 45 个工具（lark-mcp 0.5.1）分三类：
+
+- **双身份工具（36 个）省略 `useUAT` 时以应用身份执行**，包括文档、知识库、多维表格、日历、任务的写入，以及
+  给文档加协作者（`drive.v1.permissionMember.create`，可授予 `full_access`）。这时能做什么取决于飞书应用的 scope、
+  机器人所在的群和资源本身的权限，不受用户令牌只读 scope 和用户本人可见范围的限制。要以用户身份调用，须显式
+  传 `useUAT: true`，能否写入取决于用户令牌实际授予的 scope：`full` 只要求 `readonly` 的授权，只这样登录时写入类
+  工具带 `useUAT: true` 会因授权不足报错；之前用 `readwrite` 登录过的机器，令牌带写入 scope，同样的调用会以用户
+  身份写成。上游不会在报错后改用应用身份重试。
+- **仅用户工具（4 个）必须传 `useUAT: true`**：`docx.builtin.search`、`wiki.v1.node.search`、
+  `search.v2.message.create`、`task.v2.task.list`。省略时上游按应用身份调用，不把用户令牌交给处理器，调用会失败
+  （如 `docx.builtin.search` 返回“当前未配置 userAccessToken”），哪怕 `lark-mcp` 已经导出了有效的用户令牌。
+- **仅应用工具（5 个）的参数里没有 `useUAT`**，总以应用身份执行：`im.v1.message.list`、`im.v1.message.get`、
+  `im.v1.message.create`、`im.v1.chat.create`、`contact.v3.user.batchGetId`。
+
+给无人值守 agent 的提示词或配置里写明这条规则。客户端看到的工具名把点换成下划线（上游默认的 snake 命名，如
+`docx_builtin_search`）。调用示例（参数结构以客户端里列出的工具描述为准）：
+
+```jsonc
+// 仅用户工具：必须带 useUAT
+{"name": "docx_builtin_search", "arguments": {"data": {"search_key": "周报"}, "useUAT": true}}
+// 双身份工具：以用户身份读；省略 useUAT 就是以应用身份读
+{"name": "docx_v1_document_rawContent", "arguments": {"path": {"document_id": "<document_id>"}, "useUAT": true}}
+// 仅应用工具：没有 useUAT
+{"name": "im_v1_message_list", "arguments": {"params": {"container_id_type": "chat", "container_id": "<chat_id>"}}}
+```
+
+现有预设都没有服务端强制的混合身份：`readonly` 和 `readwrite` 固定用户身份，但没有读、发消息的工具；`full`
+有消息工具，但其余工具用哪个身份只看每次调用是否带 `useUAT: true`。在 `full` 里约定支持用户身份的工具都带
+`useUAT: true`，只是客户端约定，不是身份隔离保证：漏传或被改动的调用仍会以应用身份执行。
 
 每台机器第一次使用：
 
@@ -75,6 +108,7 @@ refresh token，两台机器共用一份会互相顶掉。同一台机器上的�
 
 有效期和恢复：
 
+- 以下只针对用户身份的调用；`full` 里以应用身份执行的调用不使用用户令牌，不受它过期影响。
 - access token 约 2 小时。上游拿到的是固定令牌，运行中不会刷新，所以 `lark-mcp` 启动时保证至少还剩 1 小时，
   不够就先刷新。长驻客户端（如 Gemini 桌面 App）超过有效期后，调用会返回
   `user_access_token is invalid or expired`；在客户端里重启或重连这个 MCP 服务器即可（Claude Code 用
