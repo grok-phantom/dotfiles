@@ -86,6 +86,7 @@ class TokenStub(http.server.ThreadingHTTPServer):
         self.refreshes = 0
         self.delay = 0.0
         self.fail = None
+        self.expires_in = 7200
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -111,7 +112,7 @@ class StubHandler(http.server.BaseHTTPRequestHandler):
         time.sleep(server.delay)
         with server.lock:
             server.valid.add(f'rt-{n}')
-        self.reply(200, {'code': 0, 'access_token': f'at-{n}', 'refresh_token': f'rt-{n}', 'expires_in': 7200,
+        self.reply(200, {'code': 0, 'access_token': f'at-{n}', 'refresh_token': f'rt-{n}', 'expires_in': server.expires_in,
                          'refresh_token_expires_in': 604800, 'scope': ' '.join(server.scope)})
 
     def reply(self, status, data):
@@ -137,11 +138,14 @@ class LarkMcpTests(unittest.TestCase):
         self.write(self.root/'fake-op', '#!/bin/sh\ncase $2 in\n'
                    '  "op://Vault/Item/App ID") echo cli_fake ;;\n'
                    f'  "op://Vault/Item/App Secret") echo {SECRET} ;;\n'
+                   '  op://Vault/Project/token) echo fake-project-token ;;\n'
                    '  *) echo "fake-op: $*" >&2; exit 1 ;;\nesac\n')
-        data = {'lark_op_item': 'op://Vault/Item', 'lark_op_command': str(self.root/'fake-op')}
+        data = {'lark_op_item': 'op://Vault/Item', 'lark_op_command': str(self.root/'fake-op'),
+                'lark_project_op_ref': 'op://Vault/Project/token'}
         self.write(self.root/'lark-token.py', self.render('lark-token', data))
         self.write(self.bin/'lark-token', f'#!/bin/sh\nexec "{sys.executable}" -I -c \'{DRIVER}\' "$@"\n')
         self.write(self.bin/'lark-mcp', self.render('lark-mcp', data))
+        self.write(self.bin/'lark-project-mcp', self.render('lark-project-mcp', data))
         # Fake npx records what the real server would receive.
         self.write(self.bin/'npx', '#!/bin/sh\n{ for a; do printf "%s\\n" "$a"; done; } > "$TEST_ROOT/argv"\n'
                    'env > "$TEST_ROOT/env"\n')
@@ -184,9 +188,9 @@ class LarkMcpTests(unittest.TestCase):
         self.assertNotIn('Traceback', result.stderr)
         return result
 
-    def mcp(self, *args, okay=True):
+    def mcp(self, *args, okay=True, name='lark-mcp'):
         (self.root/'argv').unlink(missing_ok=True)
-        result = self.run_(self.bin/'lark-mcp', *args, okay=okay)
+        result = self.run_(self.bin/name, *args, okay=okay)
         self.assertEqual(result.stdout, '')  # stdout belongs to the MCP stream
         return result
 
@@ -213,6 +217,7 @@ class LarkMcpTests(unittest.TestCase):
         for value in (SECRET, 'at-0', 'cli_fake'):
             self.assertFalse(any(value in a for a in argv), value)
         self.assertEqual((env['APP_ID'], env['APP_SECRET'], env['USER_ACCESS_TOKEN']), ('cli_fake', SECRET, 'at-0'))
+        self.assertEqual(env['DOTENV_CONFIG_QUIET'], 'true')
         self.assertNotIn('LARK_TOOLS', env)
         self.assertNotIn('LARK_TOKEN_MODE', env)
         self.assertEqual(self.stub.refreshes, 0)
@@ -297,6 +302,31 @@ class LarkMcpTests(unittest.TestCase):
         self.assertIn('token request failed: 502', self.mcp(okay=False).stderr)
         self.env['STUB_URL'] = 'http://127.0.0.1:9/token'
         self.assertIn('token request failed', self.mcp(okay=False).stderr)
+
+    def test_scopes_trimmed_by_a_refresh_stop_the_first_launch(self):
+        self.save(-60, preset='readwrite')
+        self.stub.scope = self.scopes('readonly')
+        self.assertIn('docx:document', self.mcp('--preset', 'readwrite', okay=False).stderr)
+        self.assertFalse((self.root/'argv').exists())
+        saved = json.loads(self.state.read_text())  # the rotated refresh token is kept
+        self.assertEqual((saved['refresh_token'], self.stub.refreshes), ('rt-1', 1))
+        self.mcp()  # readonly still works with the trimmed grant
+        self.assertEqual(self.stub.refreshes, 1)
+
+    def test_short_lived_token_is_refused_instead_of_promising_an_hour(self):
+        self.save(-60)
+        self.stub.expires_in = 1800
+        self.assertIn('valid for only', self.mcp(okay=False).stderr)
+        self.assertEqual(json.loads(self.state.read_text())['refresh_token'], 'rt-1')
+
+    def test_project_mcp_keeps_stdout_clean_and_takes_no_arguments(self):
+        self.mcp(name='lark-project-mcp')
+        argv, env = self.launched()
+        self.assertEqual(argv, ['-y', '@lark-project/mcp@0.0.1', '--domain', 'https://project.feishu.cn'])
+        self.assertEqual((env['MCP_USER_TOKEN'], env['DOTENV_CONFIG_QUIET']), ('fake-project-token', 'true'))
+        for args in (['--debug'], ['--user_token', 'x'], ['--domain', 'https://example.invalid']):
+            self.assertEqual(self.mcp(*args, okay=False, name='lark-project-mcp').returncode, 2, args)
+        self.assertFalse((self.root/'argv').exists())
 
     # 5: concurrent starts serialize; only one spends the refresh token and all see its result.
     def test_concurrent_refresh_spends_the_refresh_token_once(self):

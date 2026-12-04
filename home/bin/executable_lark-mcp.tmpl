@@ -44,7 +44,9 @@ USER_ACCESS_TOKEN=$("$HOME/bin/lark-token" access --preset "$preset" --min-ttl 3
   echo "lark-mcp: no usable Feishu user token (see above)" >&2
   exit 1
 }
-export APP_ID APP_SECRET USER_ACCESS_TOKEN
+# dotenv 17 would print a tip on stdout; 0.5.1 pins dotenv 16, this keeps a future bump quiet.
+DOTENV_CONFIG_QUIET=true
+export APP_ID APP_SECRET USER_ACCESS_TOKEN DOTENV_CONFIG_QUIET
 unset LARK_TOOLS LARK_TOKEN_MODE LARK_DOMAIN
 exec npx -y @larksuiteoapi/lark-mcp@0.5.1 mcp -d https://open.feishu.cn -l zh \
   --token-mode user_access_token -t "$tools"

@@ -7,6 +7,13 @@ set -eu
 PATH="$HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
 export PATH
 
+# No pass-through arguments: --debug writes request headers, token included, to a world-readable log.
+if [ $# -ne 0 ]; then
+  echo "lark-project-mcp: takes no arguments" >&2
+  exit 2
+fi
 MCP_USER_TOKEN=$({{ get . "lark_op_command" | default "op" }} read {{ get . "lark_project_op_ref" | squote }})
-export MCP_USER_TOKEN
-exec npx -y @lark-project/mcp@0.0.1 --domain https://project.feishu.cn "$@"
+# dotenv 17 otherwise prints a tip on stdout ahead of the first JSON-RPC message.
+DOTENV_CONFIG_QUIET=true
+export MCP_USER_TOKEN DOTENV_CONFIG_QUIET
+exec npx -y @lark-project/mcp@0.0.1 --domain https://project.feishu.cn

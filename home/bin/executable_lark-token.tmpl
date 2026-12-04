@@ -5,8 +5,8 @@
         print an authorize URL for the preset's scopes, wait on localhost:3000 for the callback
         (on a remote host, open it through `ssh -L 3000:localhost:3000 <host>`)
   lark-token access [--preset P] [--min-ttl SECONDS]
-        print a user_access_token valid for at least SECONDS (default 600), refreshing it if needed;
-        fails if the saved login does not cover the preset's scopes
+        print a user_access_token valid for at least SECONDS (default 600, capped at a fresh token's
+        life), refreshing it if needed; fails if the granted scopes do not cover the preset
   lark-token refresh
         refresh like `access` but print nothing on stdout; for a daily timer
 
@@ -182,28 +182,34 @@ def login(args: list[str]) -> None:
     print(f"ok, {preset} scopes:", saved["scope"])
 
 
-def current(preset: str | None, min_ttl: int) -> str:
+def current(preset: str | None, min_ttl: int, force: bool = False) -> str:
     with locked():
         # Read inside the lock: another process may have just rotated the refresh token.
         saved = load()
         if saved is None:
             fail(f"no token at {STATE}; run lark-token login")
         have = saved.get("preset", "readonly")
-        missing = set(PRESETS[preset]) - set(PRESETS[have]) if preset else set()
-        if saved.get("scope"):
-            missing |= set(PRESETS[preset or have]) - set(saved["scope"].split()) - {"offline_access"}
-        if missing:
-            fail(f"the saved login lacks {' '.join(sorted(missing))}; make sure the app has them in the developer "
-                 f"console, then run lark-token login --preset {preset or have}")
+        want = preset or have
+        if not set(PRESETS[want]) <= set(PRESETS[have]):
+            fail(f"the saved login is for {have}; run lark-token login --preset {want}")
         now = time.time()
-        if saved["expires_at"] - now < min_ttl:
+        if force or saved["expires_at"] - now < min_ttl:
             if saved.get("refresh_expires_at") and saved["refresh_expires_at"] <= now:
                 fail("the refresh token has expired; run lark-token login")
             saved = token_request({"grant_type": "refresh_token", "refresh_token": saved["refresh_token"]}, have)
+            # Save first: the old refresh token is spent whatever happens next.
             save(saved)
-        print(f"lark-token: access token valid until {time.strftime('%H:%M', time.localtime(saved['expires_at']))}",
-              file=sys.stderr)
-        return saved["access_token"]
+    # A refresh may come back with fewer scopes than the login, so check what was actually granted.
+    missing = set(PRESETS[want]) - set(saved["scope"].split()) - {"offline_access"} if saved.get("scope") else set()
+    if missing:
+        fail(f"the login lacks {' '.join(sorted(missing))}; make sure the app has them in the developer "
+             f"console, then run lark-token login --preset {want}")
+    left = saved["expires_at"] - time.time()
+    if left < min(min_ttl, 7000):
+        fail(f"Feishu issued a token valid for only {int(left)}s, less than the {min_ttl}s asked for")
+    print(f"lark-token: access token valid until {time.strftime('%H:%M', time.localtime(saved['expires_at']))}",
+          file=sys.stderr)
+    return saved["access_token"]
 
 
 def access(args: list[str]) -> None:
@@ -213,7 +219,7 @@ def access(args: list[str]) -> None:
 
 def refresh(args: list[str]) -> None:
     parse(args, {})
-    current(None, 7200)
+    current(None, 0, force=True)
 
 
 if __name__ == "__main__":
