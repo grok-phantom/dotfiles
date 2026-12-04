@@ -88,7 +88,7 @@
     {{ $key }} = {{ get $ $key }}
 {{   end }}
 {{ end }}
-{{ range $key := list "ssh_personal_fleet" "ssh_personal_document" "ssh_personal_vault" "ssh_personal_pubkey" "automation_signing_pubkey" "git_hooks_path" "workspace_root" "workspace_volume_uuid" }}
+{{ range $key := list "ssh_personal_fleet" "ssh_personal_document" "ssh_personal_vault" "ssh_personal_pubkey" "automation_signing_pubkey" "git_hooks_path" "workspace_root" "workspace_volume_uuid" "lark_op_item" "lark_op_command" }}
 {{   if hasKey $ $key }}
     {{ $key }} = {{ get $ $key | quote }}
 {{   end }}

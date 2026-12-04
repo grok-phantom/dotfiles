@@ -1,0 +1,37 @@
+#!/bin/sh
+# Feishu (Lark) MCP server over stdio, acting as the signed-in user. See docs/mcp.md.
+#
+#   lark-mcp [--preset readonly|readwrite] [extra lark-mcp args]
+#
+# The preset is the hard limit on what a client can do: readonly (the default) only reads;
+# readwrite adds writes to messages, docs, wiki, bitable, calendar, tasks and comments, with no
+# delete tools. Without a user token from `lark-token login` it refuses to start instead of acting
+# as the app. Only stdout carries the MCP stream, so every message here goes to stderr.
+set -eu
+# GUI apps start with a minimal PATH; npx, op and python3 usually live in Homebrew.
+PATH="$HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+export PATH
+
+preset=readonly
+if [ "${1-}" = --preset ]; then
+  preset=${2:?--preset needs a value}
+  shift 2
+fi
+case $preset in
+  readonly)
+    tools=im.v1.chat.list,im.v1.chat.search,im.v1.chatMembers.get,im.v1.message.list,im.v1.message.get,search.v2.message.create,contact.v3.user.batchGetId,docx.builtin.search,docx.v1.document.rawContent,docx.v1.documentBlock.list,wiki.v2.space.getNode,wiki.v1.node.search,wiki.v2.spaceNode.list,bitable.v1.appTable.list,bitable.v1.appTableField.list,bitable.v1.appTableRecord.search,calendar.v4.calendar.primary,calendar.v4.calendarEvent.list,calendar.v4.calendarEvent.get,calendar.v4.freebusy.list,task.v2.task.list,task.v2.task.get,drive.v1.fileComment.list ;;
+  readwrite)
+    tools=preset.default,preset.doc.default,preset.base.default,preset.calendar.default,preset.task.default,im.v1.chat.list,im.v1.message.get,search.v2.message.create,docx.v1.document.create,docx.v1.documentBlock.list,docx.v1.documentBlock.get,docx.v1.documentBlockChildren.get,docx.v1.documentBlock.patch,docx.v1.documentBlock.batchUpdate,docx.v1.documentBlockChildren.create,docx.v1.documentBlockDescendant.create,drive.v1.fileComment.create,wiki.v2.spaceNode.list,wiki.v2.spaceNode.create,bitable.v1.appTableRecord.update,bitable.v1.appTableRecord.batchUpdate,calendar.v4.calendarEvent.list,calendar.v4.calendarEvent.patch,task.v2.task.list,task.v2.task.patch,task.v2.comment.create ;;
+  *)
+    echo "lark-mcp: unknown preset '$preset' (readonly or readwrite)" >&2
+    exit 2 ;;
+esac
+
+op_read() {
+  {{ get . "lark_op_command" | default "op" }} read {{ printf "%s/" (get . "lark_op_item") | squote }}"$1"
+}
+id=$(op_read 'App ID')
+secret=$(op_read 'App Secret')
+token=$("$HOME/bin/lark-token" access) || { echo "lark-mcp: no Feishu user token; run lark-token login" >&2; exit 1; }
+exec npx -y @larksuiteoapi/lark-mcp@0.5.1 mcp -a "$id" -s "$secret" -d https://open.feishu.cn -l zh \
+  -t "$tools" -u "$token" "$@"
