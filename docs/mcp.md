@@ -38,73 +38,26 @@ op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 
 输出非空）后才 `mv` 原子替换，新文件 0600。任何一步失败都退出，旧文件的内容和权限不变，临时文件删除。
 不要用 `> 文件` 直接重定向 `op read`：shell 会先截断旧文件，读取失败就只剩空文件。
 
-再把 data `lark_op_command` 设为 `op-automation op`，`chezmoi apply`。验证：
-`op-automation op whoami` 应显示 `SERVICE_ACCOUNT`。
+验证：`op-automation op whoami` 应显示 `SERVICE_ACCOUNT`。
 
-## 飞书（lark-mcp）
+## 飞书和飞书项目
 
-`lark-mcp` 启动固定版本的 `@larksuiteoapi/lark-mcp`，`readonly` 和 `readwrite` 以登录用户本人的身份访问飞书
-（`--token-mode user_access_token`，不会退回应用身份），`full` 见下表；`lark-token` 负责用户令牌的登录和刷新。
-两者都由 data `lark_op_item` 开启，见[配置](configuration.md#mcp)。
-
-| 预设 | 内容 |
-| --- | --- |
-| `readonly`（默认） | 读群和群成员、搜索消息和云文档，读文档、知识库、多维表格、日历、任务和评论 |
-| `readwrite` | `readonly` 的全部工具，另加新建和编辑文档（编辑可删改文档里的块和表格行列）、导入 Markdown、新建知识库节点、新建多维表格和表格、新增和更新记录、新建和修改日程、新建和修改任务（含添加成员和提醒）、评论文档和任务。不能分享或改协作者权限，也没有删除文件、记录、日程或任务的工具 |
-| `full` | 给受信任的无人值守 agent。沿用上游的预设组合（`preset.default` 等）加文档、知识库、多维表格、日历、任务的读写，包括读和发消息、建群、给文档加协作者；用上游的 `auto` 身份模式，只支持应用身份的工具（如读写消息）以应用身份调用。没有删除类工具。登录要求同 `readonly` |
-
-- 预设就是权限边界：`lark-mcp` 只接受 `--preset`，其他参数一律拒绝，客户端配置改不了工具白名单。
-- lark-mcp 0.5.1 把读消息（`im.v1.message.list/get`）和发消息工具只标为应用身份，用户身份模式下会被丢弃，`readonly` 和 `readwrite` 都没有；要读消息只能用 `full`。
-- App Secret 和用户令牌通过环境变量交给上游，不出现在命令行参数里。
-
-每台机器第一次使用：
+不再在各机器上部署本地包装脚本：飞书和飞书项目都由 ser9 上的 `lark-cli-mcp` 提供（源码和说明在 infra 仓库
+`hosts/ser9/lark/`，README 的「飞书 CLI MCP」一节）。凭据、令牌续期和登录都只在 ser9 上，客户端用 SSH 按会话启动：
 
 ```sh
-lark-token login                     # 打开输出的链接授权 readonly；远程主机经 ssh -L 3000:localhost:3000 <host> 打开
-lark-token login --preset readwrite  # 需要写时改用这条；readwrite 的授权同时满足 readonly
-lark-token access >/dev/null         # 成功即可，stderr 会显示令牌有效期
+/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 ser9 /usr/local/libexec/lark-cli-mcp --backend lark
+/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 ser9 /usr/local/libexec/lark-cli-mcp --backend project
 ```
 
-登录只申请所选预设需要的 scope（列表在 `lark-token` 里，按工具在飞书开放平台文档中的权限要求取最窄的一项），
-飞书应用要先在开发者后台开通这些权限。从 `readonly` 换到 `readwrite` 时，`lark-mcp --preset readwrite`
-会因授权不足拒绝启动并提示，重新跑一次 `lark-token login --preset readwrite` 即可。
-
-令牌存在 `~/.local/state/lark/token.json`，**每台机器各自登录，不要复制**：飞书每次刷新都会轮换
-refresh token，两台机器共用一份会互相顶掉。同一台机器上的多个客户端同时启动时，`lark-token` 用文件锁
-串行刷新并在锁内重读，不会重复消耗同一个 refresh token。
-
-有效期和恢复：
-
-- access token 约 2 小时。上游拿到的是固定令牌，运行中不会刷新，所以 `lark-mcp` 启动时保证至少还剩 1 小时，
-  不够就先刷新。长驻客户端（如 Gemini 桌面 App）超过有效期后，调用会返回
-  `user_access_token is invalid or expired`；在客户端里重启或重连这个 MCP 服务器即可（Claude Code 用
-  `/mcp` 重连，Codex 开新会话，Gemini App 重启），启动时会自动刷新，不需要重新登录。
-- refresh token 约一周过期，过期后只能重新 `lark-token login`。不常用的机器可以每天跑一次
-  `lark-token refresh`：它只刷新，不在 stdout 输出令牌，适合定时任务，自带 Homebrew 的 PATH。
-
-登记到客户端（命令都写绝对路径，客户端直接执行，不展开 `~`）：
+两个后端分开登记（`lark`：飞书文档、知识库、消息、邮件、日历、任务等，经官方 `lark-cli`；`project`：转发飞书项目官方远程 MCP）。
+ser9 本机的客户端（如 Orca 的 Work bot）直接用 `/usr/local/libexec/lark-cli-mcp --backend …`，不经 SSH。
 
 | 客户端 | 登记方式 |
 | --- | --- |
-| Gemini 桌面 App | 设置自定义关联应用 → 本地 MCP，命令填 `/Users/<you>/bin/lark-mcp`；不勾 Allow full file access |
-| Claude Code | `claude mcp add -s user lark -- "$HOME/bin/lark-mcp"` |
-| Codex | `codex mcp add lark -- "$HOME/bin/lark-mcp"` |
-| 其他 MCP 客户端 | command 为 `/Users/<you>/bin/lark-mcp`（Linux 为 `/home/<you>/bin/lark-mcp`），需要写时 args 为 `["--preset", "readwrite"]`，无人值守 agent 为 `["--preset", "full"]` |
+| Gemini 桌面 App | 本地 MCP，命令填 `/usr/bin/ssh`，参数为上面 `ssh` 之后的部分 |
+| Claude Code | `claude mcp add -s user feishu -- /usr/bin/ssh -T -o BatchMode=yes ser9 /usr/local/libexec/lark-cli-mcp --backend lark` |
+| Codex | `codex mcp add feishu -- /usr/bin/ssh -T -o BatchMode=yes ser9 /usr/local/libexec/lark-cli-mcp --backend lark` |
 
-## 飞书项目（lark-project-mcp）
-
-`lark-project-mcp` 启动飞书项目官方的 `@lark-project/mcp`，以令牌所属用户的身份访问飞书项目。
-由 data `lark_project_op_ref` 开启，见[配置](configuration.md#mcp)。
-
-- 用户令牌在飞书项目里生成后存进 1Password，脚本每次启动时读取；没有本地令牌文件，多台机器共用同一个令牌
-  不会互相影响。令牌失效时在飞书项目里重新生成，更新 1Password 即可。
-- 包装脚本不接受任何参数：上游的 `--debug` 会把带令牌的请求头写进权限 0644 的日志。
-  上游进入 stdio 后会在 stderr 打一条 `[ERROR] MCP Server running on stdio`，那是正常启动，不是错误。
-- 工具由官方服务器决定，没有本地白名单。写操作（建工作项、流转状态、改字段、评论）的约束要靠客户端
-  或 agent 自己的规则。
-
-| 客户端 | 登记方式 |
-| --- | --- |
-| Gemini 桌面 App | 本地 MCP，命令填 `/Users/<you>/bin/lark-project-mcp` |
-| Claude Code | `claude mcp add -s user lark-project -- "$HOME/bin/lark-project-mcp"` |
-| Codex | `codex mcp add lark-project -- "$HOME/bin/lark-project-mcp"` |
+2026-12 以前的 `~/bin/lark-mcp`、`lark-token`、`lark-project-mcp` 已删除，`chezmoi apply` 会经 `.chezmoiremove` 清掉它们；
+本机 chezmoi 配置里的 `lark_op_item`、`lark_op_command`、`lark_project_op_ref` 不再使用，可以删掉。
