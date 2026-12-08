@@ -77,7 +77,7 @@ or protect against concurrent edits to the target/config or untrusted templates.
 
 ## CI scope and dependency provenance
 
-`.github/workflows/tests.yml` runs offline suites on Ubuntu 24.04 and macOS 15
+`.github/workflows/tests.yml` runs offline suites on Ubuntu 24.04, Ubuntu 26.04 and macOS 26
 hosted runners. It uses only `contents: read`, does not persist checkout credentials,
 does not use secrets or `pull_request_target`, and has no deployment or writeback step.
 Fork PR code runs with the same read-only scope, with no privileged follow-up workflow.
@@ -89,7 +89,7 @@ checkout v7.0.1, setup-python v7.1.0 and upload-artifact v7.0.2. Python is pinne
 and verifies those bytes, then extracts only the regular `chezmoi` executable into
 runner temporary storage. It is not called by local test commands.
 
-The Ubuntu job also runs `python -B scripts/check-linux --profile core --apt` after
+The Ubuntu 24.04 job also runs `python -B scripts/check-linux --profile core --apt` after
 the offline suite. This checks the runner's Ubuntu 24.04 x86_64 prerequisites and
 simulates the current apt manifest. No manifest packages are installed by this step;
 existing runner packages and indexes differ from a fresh target. Full fzf/Vim/Tmux

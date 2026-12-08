@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, ubuntu-26.04, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -34,7 +34,7 @@ jobs:
           PYTHON: python
         run: ./scripts/test all --report-dir .test-results/ci
       - name: Ubuntu 24.04 deployment prerequisites and apt simulation
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-24.04'
         run: python -B scripts/check-linux --profile core --apt
       - name: Upload synthetic test evidence
         if: always()
