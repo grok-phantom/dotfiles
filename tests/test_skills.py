@@ -82,6 +82,14 @@ class SkillsTests(unittest.TestCase):
         self.assertEqual(skills.findings(manifest(), self.home, 'linux'), [])
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), [])
 
+    def test_local_skill_can_be_codex_only(self):
+        data = manifest(codex_only=['own', 'docx'])
+        self.skill('own', link=False)
+        kinds = {(k, n) for k, n, _ in skills.findings(data, self.home, 'linux')}
+        self.assertNotIn(('missing', 'own'), kinds)
+        (self.home.claude/'own').symlink_to('../../.agents/skills/own')
+        self.assertIn(('codex-only', 'own'), {(k, n) for k, n, _ in skills.findings(data, self.home, 'linux')})
+
     def test_unmanaged_lists_hand_installed_skills_only(self):
         self.skill('hand-made')
         self.skill('tool-skill')

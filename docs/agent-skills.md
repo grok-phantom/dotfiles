@@ -14,7 +14,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 | `local` | [`home/dot_agents/skills/`](../home/dot_agents/skills)，随 chezmoi apply 同步 | 改仓库 |
 | `upstream` | 官方安装器 `npx skills`，记录在 `~/.agents/.skill-lock.json` | `skills upgrade` |
 | `external` | Orca、Codex `skill-installer` 等工具自带 | 各自的工具 |
-| `codex_only` | 本机副本，只给 Codex；Claude Code 自带同类 skill，所以不链接进 `~/.claude/skills` | 不更新 |
+| `codex_only` | 只给 Codex；Claude Code 自带同类 skill，所以不链接进 `~/.claude/skills`。可以同时是 `local`（如 code-simplify） | 随来源 |
 | `retired` | 已弃用；`skills install` 把残留移进备份目录 | — |
 
 `upstream` 的条目可以用 `requires: <命令>` 限定只在装了该命令的机器上安装（如 `asc`、`lark-cli`），
@@ -48,14 +48,14 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 | --- | --- |
 | ppt-style-director、product-architecture-coach | 自写 |
 | architecture-critic | 由 anthropics/claude-plugins-official 的 agent 改成 skill（Apache-2.0）；上游是 Claude 插件 agent，Codex 用不了 |
-| code-simplify | 参考 anthropics/claude-plugins-official 的 code-simplifier 重写（Apache-2.0） |
+| code-simplify | 参考 anthropics/claude-plugins-official 的 code-simplifier 重写（Apache-2.0）；只给 Codex，Claude Code 用自带的 `simplify` |
 | systematic-debugging | 从 obra/superpowers 精简重写（MIT） |
 
 这几个都按自写维护，不再跟踪上游；`SOURCE.json` 只保留出处和许可证。
 
 改动流程：在 `~/.agents/skills` 改好并审阅后，用 `chezmoi re-add` 写回 source，再正常提交、plan/apply。
 新增 skill：放进 `home/dot_agents/skills/<name>`，添加内容为 `../../.agents/skills/<name>` 的
-`home/private_dot_claude/skills/symlink_<name>`，再把名字加进清单的 `local`。
+`home/private_dot_claude/skills/symlink_<name>`（只给 Codex 的不加），再把名字加进清单的 `local`。
 只放可公开再分发、不含个人路径的 skill。
 
 ## 手动用官方安装器时

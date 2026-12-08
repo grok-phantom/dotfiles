@@ -52,7 +52,9 @@ def validate(manifest):
             raise Stop(f"{entry['repo']}: os must be darwin or linux")
         if entry.get('requires') is not None and not NAME.fullmatch(str(entry['requires'])):
             raise Stop(f"{entry['repo']}: requires must be a command name")
-    named = [n for key in ('local', 'external', 'codex_only', 'retired') for n in manifest[key]]
+    # codex_only may repeat a local name: it only says where the skill is linked.
+    named = [n for key in ('local', 'external', 'retired') for n in manifest[key]]
+    named += [n for n in manifest['codex_only'] if n not in manifest['local']]
     named += [n for e in upstream for n in e['skills'] if n != '*']
     repeated = sorted(n for n, count in Counter(named).items() if count > 1)
     if repeated:
@@ -107,7 +109,7 @@ def findings(manifest, home, system):
     for name in sorted(set(manifest['local']) | names):
         if not (home.agents/name/'SKILL.md').is_file():
             found.append(('missing', name, 'not in ~/.agents/skills'))
-        elif name not in claude:
+        elif name not in claude and name not in manifest['codex_only']:
             found.append(('missing', name, 'not linked into ~/.claude/skills'))
     for entry in entries:
         if '*' in entry['skills'] and entry['repo'].lower() not in lock.values():

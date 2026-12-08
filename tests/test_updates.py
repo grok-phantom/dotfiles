@@ -1,20 +1,21 @@
 """No host installations: temporary homes/repos and mock network/package tools only."""
 import hashlib
-import io
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
-from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import tarfile
+import tempfile
 import time
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -480,7 +481,9 @@ class TemplateTests(Fixture):
         skills = {p.name for p in (home/'dot_agents/skills').iterdir() if p.is_dir()}
         links = {p.name.removeprefix('symlink_'): p.read_text().strip()
                  for p in (home/'private_dot_claude/skills').iterdir()}
-        self.assertEqual(links, {n: '../../.agents/skills/'+n for n in skills})
+        manifest = (ROOT/'home/.chezmoidata/skills.yaml').read_text()
+        codex_only = set(re.findall(r'^    - ([a-z0-9._-]+)$', manifest.split('codex_only:')[1].split('\n\n')[0], re.M))
+        self.assertEqual(links, {n: '../../.agents/skills/'+n for n in skills - codex_only})
 
     def test_linux_template_platform_guards(self):
         extra = {'chezmoi': {'os':'linux','arch':'arm64','osRelease':{'id':'ubuntu'}}, 'osid':'linux-ubuntu'}

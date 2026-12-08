@@ -22,26 +22,15 @@ skills:
     - repo: twostraws/SwiftUI-Agent-Skill
       skills: [swiftui-pro]
     - repo: Dimillian/Skills
-      skills: [project-skill-audit, swift-concurrency-expert]
+      skills: [swift-concurrency-expert]
     - repo: anthropics/knowledge-work-plugins
       skills: [design-critique]
-    - repo: anthropics/skills
-      skills: [frontend-design]
-    - repo: cathrynlavery/diagram-design
-      skills: [diagram-design]
-    - repo: ComposioHQ/composio
-      skills: [composio]
-    - repo: vercel-labs/skills
-      skills: [find-skills]
     - repo: kepano/obsidian-skills
       skills: [defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown]
       os: darwin
     - repo: rorkai/app-store-connect-cli-skills
       skills: ['*']
       requires: asc
-    - repo: larksuite/cli
-      skills: ['*']
-      requires: lark-cli
     - repo: larksuite/meegle-cli
       skills: [meegle]
       requires: meegle
@@ -52,11 +41,11 @@ skills:
     - orca-computer-use
     - orca-linear
     - orchestration
-    - playwright
 
-  # Local copies for Codex only. Claude Code has these built in, so they are never linked
-  # into ~/.claude/skills.
+  # For Codex only: Claude Code has these built in (code-simplify overlaps its `simplify`),
+  # so they are never linked into ~/.claude/skills. A name may also be in `local`.
   codex_only:
+    - code-simplify
     - docx
     - pdf
     - pptx
