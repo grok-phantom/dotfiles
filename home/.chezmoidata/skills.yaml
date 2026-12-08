@@ -1,0 +1,66 @@
+# Agent skills shared by Claude Code and Codex. Applied with `scripts/software skills`;
+# see docs/agent-skills.md. Public repository: list skill and upstream names only.
+skills:
+  # The official installer, pinned so its flags and lock format do not move under us.
+  cli: skills@1.10.1
+
+  # Kept in this repository (home/dot_agents/skills): written here, or rewritten so far
+  # from an upstream that there is nothing left to sync.
+  local:
+    - architecture-critic
+    - code-simplify
+    - ppt-style-director
+    - product-architecture-coach
+    - systematic-debugging
+
+  # Installed unchanged with the official installer and updated from upstream.
+  # `skills: ['*']` takes every skill in the repository. `requires` installs only where
+  # that command is on PATH; `os` limits to one platform (darwin or linux).
+  upstream:
+    - repo: AvdLee/Swift-Testing-Agent-Skill
+      skills: [swift-testing-expert]
+    - repo: twostraws/SwiftUI-Agent-Skill
+      skills: [swiftui-pro]
+    - repo: Dimillian/Skills
+      skills: [swift-concurrency-expert]
+    - repo: anthropics/knowledge-work-plugins
+      skills: [design-critique]
+    - repo: kepano/obsidian-skills
+      skills: [defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown]
+      os: darwin
+    - repo: rorkai/app-store-connect-cli-skills
+      skills: ['*']
+      requires: asc
+
+  # Installed and updated by their own tools; never touched here.
+  external:
+    - orca-cli
+    - orca-computer-use
+    - orca-linear
+    - orchestration
+
+  # For Codex only: Claude Code has these built in (code-simplify overlaps its `simplify`),
+  # so they are never linked into ~/.claude/skills. A name may also be in `local`.
+  codex_only:
+    - code-simplify
+    - docx
+    - pdf
+    - pptx
+    - xlsx
+
+  # No longer used. `install` moves any leftover copy into a backup directory.
+  retired:
+    - app-store-changelog
+    - built-in-browser
+    - chrome-browser
+    - computer-use
+    - deep-research
+    - docs
+    - google-workspace
+    - herdr
+    - import-memory
+    - morning
+    - review-and-simplify-changes
+    - review-smart
+    - rex
+    - swiftui-expert-skill
