@@ -140,7 +140,7 @@ Python 更新入口使用进程环境，不经过这些 shell 函数。
 | --- | --- |
 | `./scripts/test all` / `make test` | unit + static |
 | `./scripts/test unit` / `./scripts/test static` | 单独选中套件 |
-| `./scripts/check-linux --profile core --apt` | 在 Ubuntu 24.04 x86_64 检查基础工具并模拟 apt 清单；full 另查 fzf/Vim/Ctags |
+| `./scripts/check-linux --profile core --apt` | 在 Ubuntu 26.04 / 24.04 x86_64 检查基础工具并模拟 apt 清单；full 另查 fzf/Vim/Ctags |
 | `./scripts/test cached-externals --cache /path/to/cache` | 已下载锁定资源的校验与临时目标应用 |
 | `./scripts/test runtime --cache /path/to/cache` | 在上述基础上检查 Zsh/Vim/Tmux |
 | `./scripts/verify-terminals` | iTerm2 JSON；macOS 上检查已安装 Ghostty 的配置、字体、主题和搜索能力 |

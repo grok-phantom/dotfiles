@@ -8,7 +8,7 @@
 | 配置更新 | `scripts/dotfiles` | 提交快照、plan/apply/verify、漂移和过期计划检查 |
 | 软件维护 | `scripts/software` | packages、Miniforge；默认 plan，写入须显式执行 |
 | 共用实现 | `scripts/dotfiles_lib/` | 子进程与诊断、平台检查 |
-| Linux 部署检查 | `scripts/check-linux` | Ubuntu 24.04 x86_64 的前置工具、full 版本要求与只读 apt 模拟 |
+| Linux 部署检查 | `scripts/check-linux` | Ubuntu 26.04（兼容 24.04）x86_64 的前置工具、full 版本要求与只读 apt 模拟 |
 | 手动操作 | `scripts/manual/` | 系统偏好、agent 集成；旧插件脚本转发到软件入口 |
 | 本机状态 | 目标机器 | 身份、凭据、主机清单、会话、日志、索引和插件注册表 |
 

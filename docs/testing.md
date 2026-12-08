@@ -89,8 +89,8 @@ checkout v7.0.1, setup-python v7.1.0 and upload-artifact v7.0.2. Python is pinne
 and verifies those bytes, then extracts only the regular `chezmoi` executable into
 runner temporary storage. It is not called by local test commands.
 
-The Ubuntu 24.04 job also runs `python -B scripts/check-linux --profile core --apt` after
-the offline suite. This checks the runner's Ubuntu 24.04 x86_64 prerequisites and
+Both Ubuntu jobs (26.04 and 24.04) also run `python -B scripts/check-linux --profile core --apt` after
+the offline suite. This checks each runner's Ubuntu x86_64 prerequisites and
 simulates the current apt manifest. No manifest packages are installed by this step;
 existing runner packages and indexes differ from a fresh target. Full fzf/Vim/Tmux
 runtime and real SSH/GUI acceptance remain separate.

@@ -20,7 +20,7 @@ class LinuxTests(base.Fixture):
                    '--cache', self.root/'cache', '--refresh-externals=never']
 
     def render(self, profile, command, *args, extra=None):
-        data = dict(chezmoi={'os':'linux','arch':'amd64','osRelease':{'id':'ubuntu','versionID':'24.04'}},
+        data = dict(chezmoi={'os':'linux','arch':'amd64','osRelease':{'id':'ubuntu','versionID':'26.04'}},
                     profile=profile, **(extra or {}))
         return self.cmd(self.cm + ['--override-data', json.dumps(data), command, *args]).stdout
 

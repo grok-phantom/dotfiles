@@ -12,7 +12,7 @@
 | 仓库管理哪些功能、文件在哪里、哪些集成已退役 | [功能总览](docs/features.md) |
 | 更新、软件维护、shell 和小工具怎么用 | [命令速查](docs/commands.md) |
 | core/full、平台守卫、本机 data 和环境变量 | [本机配置参考](docs/configuration.md) |
-| Ubuntu 24.04 x86_64 部署、apt 与 Linux 验收 | [Linux 部署](docs/linux.md) |
+| Ubuntu 26.04 x86_64 部署（兼容 24.04）、apt 与 Linux 验收 | [Linux 部署](docs/linux.md) |
 | 首次使用、新 Mac 迁移、SSH、签名与代理 | [多 Mac 迁移](docs/multi-mac.md) |
 | 代码目录、外置盘、仓库清单和克隆 | [Workspace](docs/workspace.md) |
 | Orca 项目、worktree 与远程环境 | [Orca 使用](docs/orca.md) |
@@ -159,7 +159,7 @@ Miniforge 固定为 `locks/miniforge.json` 的版本，下载后必须通过锁�
 先准备 Git、Python 3.9+、chezmoi；运行测试需 Python 3.11+。
 新机先 `chezmoi init`，不加 `--apply`，再按目标平台完成预览与验收：
 
-- [Ubuntu 24.04 x86_64](docs/linux.md)：先 core，分别准备 apt 基线和 full 工具依赖。
+- [Ubuntu 26.04 x86_64](docs/linux.md)（兼容 24.04）：先 core，分别准备 apt 基线和 full 工具依赖。
 - [Mac 迁移](docs/multi-mac.md)：软件、身份、签名、SSH 与本机服务分别准备。
 - [本机配置](docs/configuration.md)：profile、功能开关、代理、关闭后的保留行为。
 - [Workspace](docs/workspace.md)：代码目录布局、外置盘与仓库清单。
