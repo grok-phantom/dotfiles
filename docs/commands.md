@@ -49,6 +49,10 @@ package 操作针对真实主机，`--target` 不是包管理器沙箱。
 | `./scripts/software miniforge apply --yes` | 下载、核验 SHA-256 后安装；已有匹配标记时跳过重装 |
 | `./scripts/software miniforge apply --yes --update-existing` | 明确允许更新已有 base；先自行备份环境 |
 | `./scripts/software miniforge verify` | 检查安装器标记和 conda 可执行程序 |
+| `./scripts/software skills plan` | 按 `skills.yaml` 列出要清理和安装的 skill，不改动 |
+| `./scripts/software skills install --yes` | 清理 retired/codex_only（移进备份目录），用官方安装器装齐上游 skill 并校验 |
+| `./scripts/software skills upgrade --yes` | 用官方安装器更新上游 skill |
+| `./scripts/software skills verify` / `audit` | 校验是否符合清单；audit 另列清单外和描述相近的 skill，见 [Agent skills](agent-skills.md) |
 
 `--manager` 默认 brew；需要终端密码交互的 Homebrew cask 或 apt 操作可加 `--interactive`。
 软件入口也支持 `--repo`、`--target`、`--config`、`--profile` 和 `--diagnostic-dir`；

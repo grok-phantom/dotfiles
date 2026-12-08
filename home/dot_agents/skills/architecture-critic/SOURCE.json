@@ -11,5 +11,5 @@
     "Kept read-only review, evidence, secret masking, and over-engineering checks.",
     "Removed reliance on an orchestrator writing committed notes."
   ],
-  "update_policy": "Pinned local adaptation. Re-audit before updating; do not replace via a whole-plugin installer."
+  "update_policy": "Self-maintained since 2026-12; upstream is no longer tracked. Kept for attribution and license."
 }
