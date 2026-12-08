@@ -42,22 +42,22 @@ op-automation-store --cred 'op://<vault>/<service account item>/credential'   # 
 
 ## 飞书和飞书项目
 
-不再在各机器上部署本地包装脚本：飞书和飞书项目都由 ser9 上的 `lark-cli-mcp` 提供（源码和说明在 infra 仓库
-`hosts/ser9/lark/`，README 的「飞书 CLI MCP」一节）。凭据、令牌续期和登录都只在 ser9 上，客户端用 SSH 按会话启动：
+不再在各机器上部署本地包装脚本：飞书和飞书项目都由一台常驻 Linux 服务器（下文写作 `<server>`）上的 `lark-cli-mcp` 提供（源码和说明在 infra 仓库
+`hosts/<server>/lark/`，README 的「飞书 CLI MCP」一节）。凭据、令牌续期和登录都只在这台服务器上，客户端用 SSH 按会话启动：
 
 ```sh
-/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 ser9 /usr/local/libexec/lark-cli-mcp --backend lark
-/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 ser9 /usr/local/libexec/lark-cli-mcp --backend project
+/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 <server> /usr/local/libexec/lark-cli-mcp --backend lark
+/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 <server> /usr/local/libexec/lark-cli-mcp --backend project
 ```
 
 两个后端分开登记（`lark`：飞书文档、知识库、消息、邮件、日历、任务等，经官方 `lark-cli`；`project`：转发飞书项目官方远程 MCP）。
-ser9 本机的客户端（如 Orca 的 Work bot）直接用 `/usr/local/libexec/lark-cli-mcp --backend …`，不经 SSH。
+服务器本机的客户端（如 Orca 的 Work bot）直接用 `/usr/local/libexec/lark-cli-mcp --backend …`，不经 SSH。
 
 | 客户端 | 登记方式 |
 | --- | --- |
 | Gemini 桌面 App | 本地 MCP，命令填 `/usr/bin/ssh`，参数为上面 `ssh` 之后的部分 |
-| Claude Code | `claude mcp add -s user feishu -- /usr/bin/ssh -T -o BatchMode=yes ser9 /usr/local/libexec/lark-cli-mcp --backend lark` |
-| Codex | `codex mcp add feishu -- /usr/bin/ssh -T -o BatchMode=yes ser9 /usr/local/libexec/lark-cli-mcp --backend lark` |
+| Claude Code | `claude mcp add -s user feishu -- /usr/bin/ssh -T -o BatchMode=yes <server> /usr/local/libexec/lark-cli-mcp --backend lark` |
+| Codex | `codex mcp add feishu -- /usr/bin/ssh -T -o BatchMode=yes <server> /usr/local/libexec/lark-cli-mcp --backend lark` |
 
 2026-12 以前的 `~/bin/lark-mcp`、`lark-token`、`lark-project-mcp` 已删除，`chezmoi apply` 会经 `.chezmoiremove` 清掉它们；
 本机 chezmoi 配置里的 `lark_op_item`、`lark_op_command`、`lark_project_op_ref` 不再使用，可以删掉。

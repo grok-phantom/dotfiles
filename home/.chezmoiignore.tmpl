@@ -12,6 +12,19 @@ bin/git-ssh-sign
 Library/**
 {{ end }}
 
+{{- /* A cask left out with package_cask_exclude also gives up its config, so removing the app
+       (brew --zap deletes these files) does not leave drift that blocks the next update. */}}
+{{- $caskExclude := (get . "package_cask_exclude") | default list }}
+{{ if has "iterm2" $caskExclude }}
+Library/Application Support/iTerm2/**
+{{ end }}
+{{ if has "ghostty" $caskExclude }}
+.config/ghostty/**
+{{ end }}
+{{ if has "karabiner-elements" $caskExclude }}
+.config/karabiner/**
+{{ end }}
+
 {{/* ~/workspace is a plain directory unless this host keeps it elsewhere (e.g. an external disk). */}}
 {{ if not (get . "workspace_root") }}
 workspace

@@ -1,5 +1,5 @@
 # Retired commands: the old names of the mba-* remote commands, and ssh-lan-reachable (2026-10);
-# the mba-* remote-dev commands themselves (2026-11, cmux and the mba-home tmux workflow retired).
+# the mba-* remote-dev commands themselves (2026-11, cmux and the remote-Mac tmux workflow retired).
 bin/rt
 bin/rtunnel
 bin/clip-to-remote
@@ -13,7 +13,7 @@ bin/mba-shot
 bin/mba-tunnel
 .config/zsh/conf.d/50-tmux.zsh
 bin/tmux-agent-notify
-# The Feishu MCP wrappers (2026-12): Feishu and Feishu Project now come from ser9's lark-cli-mcp over SSH (infra).
+# The Feishu MCP wrappers (2026-12): Feishu and Feishu Project now come from a server's lark-cli-mcp over SSH (infra).
 bin/lark-mcp
 bin/lark-token
 bin/lark-project-mcp
