@@ -18,7 +18,7 @@ from dotfiles_lib.common import Stop  # noqa: E402
 
 
 def manifest(**extra):
-    data = {'cli': 'skills@1.10.1', 'local': ['own'], 'external': ['tool-skill'], 'codex_only': ['docx'],
+    data = {'cli': 'skills@1.10.1', 'local': ['own'], 'external': ['tool-skill'], 'kept': ['by-hand'], 'codex_only': ['docx'],
             'retired': ['old'], 'upstream': [{'repo': 'Owner/One', 'skills': ['up']},
                                              {'repo': 'Owner/Many', 'skills': ['*'], 'requires': 'sh'},
                                              {'repo': 'Owner/Mac', 'skills': ['mac-only'], 'os': 'darwin'}]}
@@ -93,6 +93,7 @@ class SkillsTests(unittest.TestCase):
     def test_unmanaged_lists_hand_installed_skills_only(self):
         self.skill('hand-made')
         self.skill('tool-skill')
+        self.skill('by-hand')
         (self.home.claude/'synced').mkdir()
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), ['hand-made'])
 

@@ -25,6 +25,14 @@ skills:
       skills: [swift-concurrency-expert]
     - repo: anthropics/knowledge-work-plugins
       skills: [design-critique]
+    - repo: anthropics/skills
+      skills: [frontend-design]
+    - repo: vercel-labs/agent-skills
+      skills: [web-design-guidelines]
+    - repo: cathrynlavery/diagram-design
+      skills: [diagram-design]
+    - repo: vercel-labs/skills
+      skills: [find-skills]
     - repo: kepano/obsidian-skills
       skills: [defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown]
       os: darwin
@@ -38,6 +46,16 @@ skills:
     - orca-computer-use
     - orca-linear
     - orchestration
+    - playwright
+
+  # Kept where they are, never installed elsewhere or changed here: skills installed by hand
+  # without a known upstream, and personal ones that do not belong in a public repository.
+  kept:
+    - landing-page-design
+    - obsidian-research-project
+    - stageshow
+    - usable-tool-delivery
+    - writing
 
   # For Codex only: Claude Code has these built in (code-simplify overlaps its `simplify`),
   # so they are never linked into ~/.claude/skills. A name may also be in `local`.
@@ -53,6 +71,7 @@ skills:
     - app-store-changelog
     - built-in-browser
     - chrome-browser
+    - composio
     - computer-use
     - deep-research
     - docs
@@ -60,6 +79,7 @@ skills:
     - herdr
     - import-memory
     - morning
+    - project-skill-audit
     - review-and-simplify-changes
     - review-smart
     - rex

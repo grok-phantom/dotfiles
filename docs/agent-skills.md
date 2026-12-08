@@ -14,6 +14,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 | `local` | [`home/dot_agents/skills/`](../home/dot_agents/skills)，随 chezmoi apply 同步 | 改仓库 |
 | `upstream` | 官方安装器 `npx skills`，记录在 `~/.agents/.skill-lock.json` | `skills upgrade` |
 | `external` | Orca、Codex `skill-installer` 等工具自带 | 各自的工具 |
+| `kept` | 手动装、找不到上游的，以及不宜进公开仓库的个人 skill；只在原机器上，不同步 | 手动 |
 | `codex_only` | 只给 Codex；Claude Code 自带同类 skill，所以不链接进 `~/.claude/skills`。可以同时是 `local`（如 code-simplify） | 随来源 |
 | `retired` | 已弃用；`skills install` 把残留移进备份目录 | — |
 
@@ -67,7 +68,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 ## 不在这里管理
 
 - Claude.ai 账号同步的 skill（在 `~/.claude/skills/synced/`）。
-- 带个人路径的 skill（例如指向本机 Obsidian 库的研究项目 skill）：留在本机，audit 会把它列为 unmanaged。
+- 带个人路径或工作内容的 skill：留在本机，名字写进清单的 `kept`，内容不进仓库。
 
 ## Matt Pocock 插件（Codex）
 

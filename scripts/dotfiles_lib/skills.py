@@ -37,7 +37,7 @@ def validate(manifest):
         raise Stop('skills data must be a mapping')
     if not re.fullmatch(r'skills@\d+\.\d+\.\d+', str(manifest.get('cli', ''))):
         raise Stop('skills.cli must pin the installer as skills@X.Y.Z')
-    for key in ('local', 'external', 'codex_only', 'retired'):
+    for key in ('local', 'external', 'kept', 'codex_only', 'retired'):
         names = manifest.setdefault(key, [])
         if not isinstance(names, list) or any(not isinstance(n, str) or not NAME.fullmatch(n) for n in names):
             raise Stop(f'skills.{key} must be a list of skill names')
@@ -53,7 +53,7 @@ def validate(manifest):
         if entry.get('requires') is not None and not NAME.fullmatch(str(entry['requires'])):
             raise Stop(f"{entry['repo']}: requires must be a command name")
     # codex_only may repeat a local name: it only says where the skill is linked.
-    named = [n for key in ('local', 'external', 'retired') for n in manifest[key]]
+    named = [n for key in ('local', 'external', 'kept', 'retired') for n in manifest[key]]
     named += [n for n in manifest['codex_only'] if n not in manifest['local']]
     named += [n for e in upstream for n in e['skills'] if n != '*']
     repeated = sorted(n for n, count in Counter(named).items() if count > 1)
@@ -132,7 +132,8 @@ def unmanaged(manifest, home, system):
     """Installed skills that the manifest does not account for."""
     entries, names = expected(manifest, system)
     sources = {e['repo'].lower() for e in manifest['upstream']}
-    known = set(manifest['local']) | set(manifest['external']) | set(manifest['codex_only']) | set(manifest['retired'])
+    known = set(manifest['local']) | set(manifest['external']) | set(manifest['kept'])
+    known |= set(manifest['codex_only']) | set(manifest['retired'])
     known |= {n for e in manifest['upstream'] for n in e['skills'] if n != '*'}
     lock = home.lock()
     installed = home.names(home.agents) | home.names(home.claude)
