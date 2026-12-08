@@ -83,7 +83,7 @@ does not use secrets or `pull_request_target`, and has no deployment or writebac
 Fork PR code runs with the same read-only scope, with no privileged follow-up workflow.
 
 Actions are pinned to full SHAs in [the workflow](../.github/workflows/tests.yml):
-checkout v7.0.1, setup-python v7.0.0 and upload-artifact v7.0.2. Python is pinned to 3.13.13.
+checkout v7.0.1, setup-python v7.1.0 and upload-artifact v7.0.2. Python is pinned to 3.13.18.
 `tests/ci-tools.json` pins chezmoi 2.74.2 release archive digests from
 <https://github.com/twpayne/chezmoi/releases/tag/v2.74.2>. The CI-only helper downloads
 and verifies those bytes, then extracts only the regular `chezmoi` executable into
