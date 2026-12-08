@@ -31,9 +31,6 @@ skills:
     - repo: rorkai/app-store-connect-cli-skills
       skills: ['*']
       requires: asc
-    - repo: larksuite/meegle-cli
-      skills: [meegle]
-      requires: meegle
 
   # Installed and updated by their own tools; never touched here.
   external:
