@@ -7,6 +7,15 @@ for dotfiles_brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/
 done
 unset dotfiles_brew
 
+# Same user tool dirs as ~/.zshrc, so `ssh host '"$SHELL" -lc …'` finds claude,
+# uv tools and cargo binaries without an interactive shell.
+dotfiles_paths=("$HOME/bin")
+for dotfiles_path in "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME/.local/bin"; do
+  [[ ! -d "$dotfiles_path" ]] || dotfiles_paths+=("$dotfiles_path")
+done
+path=("${dotfiles_paths[@]}" "${path[@]}")
+unset dotfiles_path dotfiles_paths
+
 # In an SSH session, point SSH_AUTH_SOCK at a fixed link to the forwarded agent,
 # refreshed on each login, so tmux sessions that outlive the connection keep
 # reaching the agent of whichever machine is connected now. Only a login with a

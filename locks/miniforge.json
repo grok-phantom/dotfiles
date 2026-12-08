@@ -1,21 +1,21 @@
 {
-  "version": "26.1.1-3",
+  "version": "26.9.4-2",
   "platforms": {
     "MacOSX-arm64": {
-      "url": "https://github.com/conda-forge/miniforge/releases/download/26.1.1-3/Miniforge3-26.1.1-3-MacOSX-arm64.sh",
-      "sha256": "38e73713bc504e11cf2a70f8bc01de4a778c547e9191e682606ba76fa4397fd9"
+      "url": "https://github.com/conda-forge/miniforge/releases/download/26.9.4-2/Miniforge3-26.9.4-2-MacOSX-arm64.sh",
+      "sha256": "fb567612b76f4ef46de326f04425dbe381b6afc6a66c545f5043255a5ef34258"
     },
     "MacOSX-x86_64": {
-      "url": "https://github.com/conda-forge/miniforge/releases/download/26.1.1-3/Miniforge3-26.1.1-3-MacOSX-x86_64.sh",
-      "sha256": "d81e77d8f3c104c64e0ab27256f901e58ac9965288ccec774db87bf1a98a03e7"
+      "url": "https://github.com/conda-forge/miniforge/releases/download/26.9.4-2/Miniforge3-26.9.4-2-MacOSX-x86_64.sh",
+      "sha256": "30e82ce68875fc50b917a3a541ea0516272866584187f7ea980ce8eaf715807d"
     },
     "Linux-x86_64": {
-      "url": "https://github.com/conda-forge/miniforge/releases/download/26.1.1-3/Miniforge3-26.1.1-3-Linux-x86_64.sh",
-      "sha256": "b25b828b702df4dd2a6d24d4eb56cfa912471dd8e3342cde2c3d86fe3dc2d870"
+      "url": "https://github.com/conda-forge/miniforge/releases/download/26.9.4-2/Miniforge3-26.9.4-2-Linux-x86_64.sh",
+      "sha256": "bbaf16b3897da24c4be50315934ba74848f617b4495982841d6a0a60e0edbbdf"
     },
     "Linux-aarch64": {
-      "url": "https://github.com/conda-forge/miniforge/releases/download/26.1.1-3/Miniforge3-26.1.1-3-Linux-aarch64.sh",
-      "sha256": "83280e4ee71a5bd547d6b318f96e9ababe1054911ff6cc2b8801ce5493fe67e5"
+      "url": "https://github.com/conda-forge/miniforge/releases/download/26.9.4-2/Miniforge3-26.9.4-2-Linux-aarch64.sh",
+      "sha256": "1adf18b530e4ffb00886ce6d5bd2eb1fa6311d2f14709b13bd154d8cd98d94c8"
     }
   }
 }

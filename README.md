@@ -30,7 +30,7 @@ macOS 键盘和手动系统偏好。软件安装与配置应用各有独立入�
 
 ## 更新入口
 
-需要 Python 3.9+、Git、chezmoi（本次验证版本 v2.73.0）。默认只检查：
+需要 Python 3.9+、Git、chezmoi（本次验证版本 v2.74.2）。默认只检查：
 
 ```sh
 cd ~/.local/share/chezmoi
