@@ -10,6 +10,16 @@ fi
 {{ end -}}
 # Discover user-installed tools when the shell starts, including after first apply.
 typeset -U path PATH
+# Non-login shells (Orca/VS Code terminals, `zsh -i`) skip ~/.zprofile, so find Homebrew here too.
+if (( ! $+commands[brew] )); then
+  for dotfiles_brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
+    if [[ -x "$dotfiles_brew" ]]; then
+      eval "$("$dotfiles_brew" shellenv)"
+      break
+    fi
+  done
+  unset dotfiles_brew
+fi
 dotfiles_paths=("$HOME/bin")
 for dotfiles_path in "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME/.local/bin"; do
   [[ ! -d "$dotfiles_path" ]] || dotfiles_paths+=("$dotfiles_path")

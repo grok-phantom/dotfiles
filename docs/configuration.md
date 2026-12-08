@@ -18,7 +18,7 @@
 | `hostname` | 当前主机名，保留已有值 | 本机模板数据，不应把渲染结果加入公共仓库 |
 | `osid` | 初始化按 OS/发行版计算 | apt 判断支持的 Debian/Ubuntu/Pop!_OS/Raspbian 系统 |
 | `package_cask_groups` | macOS 默认 desktop 加 company 或 personal | 覆盖 cask 组选择；`[]` 表示不选 cask，当前两个角色附加组为空 |
-| `package_cask_exclude` | 默认不排除 | 从选中 cask 中排除包名；不卸载现有软件 |
+| `package_cask_exclude` | 默认不排除 | 从选中 cask 中排除包名；不卸载现有软件。排除 iterm2、ghostty、karabiner-elements 时也不再管理其配置 |
 
 软件完整清单在 [packages.yaml](../home/.chezmoidata/packages.yaml)。core 的软件入口
 会报错，不是另一份精简安装清单。

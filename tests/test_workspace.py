@@ -112,6 +112,13 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.render('home/symlink_workspace.tmpl', {'workspace_root': '/Volumes/X/workspace'}).strip(),
                          '/Volumes/X/workspace')
 
+    def test_excluded_cask_drops_its_config(self):
+        rule = '\nLibrary/Application Support/iTerm2/**\n'
+        self.assertNotIn(rule, self.render('home/.chezmoiignore.tmpl', {}))
+        excluded = self.render('home/.chezmoiignore.tmpl', {'package_cask_exclude': ['iterm2', 'karabiner-elements']})
+        self.assertIn(rule, excluded)
+        self.assertIn('\n.config/karabiner/**\n', excluded)
+
 
 if __name__ == '__main__':
     unittest.main()
