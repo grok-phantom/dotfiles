@@ -32,7 +32,7 @@
 ## 平台与 profile
 
 配置入口支持 macOS / Linux 的 arm64/aarch64/x86_64，具体组合由入口检查。
-Ubuntu 24.04 x86_64 的安装顺序和 fzf 版本要求见 [Linux 部署](linux.md)。
+Ubuntu 26.04 x86_64（兼容 24.04）的安装顺序和 fzf 版本要求见 [Linux 部署](linux.md)。
 CLI 默认 full，直接 chezmoi 使用本机 `data.profile`，未设置也回落到 full。
 
 | 范围 | core | full |
