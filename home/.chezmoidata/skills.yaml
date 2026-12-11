@@ -31,6 +31,8 @@ skills:
       skills: [web-design-guidelines]
     - repo: cathrynlavery/diagram-design
       skills: [diagram-design]
+    - repo: emilkowalski/skills
+      skills: [emil-design-eng, review-animations, break-ui]
     - repo: vercel-labs/skills
       skills: [find-skills]
     - repo: kepano/obsidian-skills
