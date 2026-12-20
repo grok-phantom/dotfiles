@@ -13,7 +13,7 @@ class LinuxTests(base.Fixture):
         shutil.copytree(base.ROOT/'home', self.repo/'home')
         self.mock('brew', 'if [ "${1:-}" = --prefix ]; then echo /mock/brew; else exit 97; fi\n')
         self.data = dict(company=False, ephemeral=False, sudo=False, homebrew=False,
-                         profile='core', email='', git_name='', osid='linux-ubuntu')
+                         profile='core', email='', git_name='', osid='linux-ubuntu', skip_externals=True)
         self.config.write_text(json.dumps({'data': self.data}))
         self.cm = ['chezmoi', '--source', self.repo, '--destination', self.target,
                    '--config', self.config, '--persistent-state', self.root/'state',

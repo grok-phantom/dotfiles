@@ -9,23 +9,20 @@
 
 | 键 | 默认 / 来源 | 作用 |
 | --- | --- | --- |
-| `profile` | 初始化默认 full；已有选择保留 | 直接 chezmoi 的 core/full 范围；更新 CLI 的 `--profile` 单独覆盖，默认仍为 full |
-| `company` | 首次初始化询问，默认 false | workspace 公司目录与软件角色组，不决定 Git 身份 |
+| `profile` | 初始化默认 full；已有选择保留 | 直接 chezmoi 与 `scripts/dotfiles` 的 core/full 范围；可用 `--profile` 临时覆盖 |
+| `company` | 首次初始化询问，默认 false | workspace 公司目录，不决定 Git 身份 |
 | `ephemeral` | 首次初始化询问，默认 false | 初始化时禁止 Homebrew，默认关闭 Claude 代理；外部字体跳过临时主机 |
 | `sudo` | 首次初始化询问，默认 false | 未明确选择 Homebrew 且无 sudo 时初始化关闭它；apt 写操作要求 true；默认用 `sudo -n`，`--interactive` 可在终端输入密码 |
 | `homebrew` | 初始化默认 true，保留显式值，ephemeral 仍强制关闭 | 允许软件入口使用已安装且当前用户可写的 Homebrew；显式 true 不要求 sudo，不安装 Homebrew 本身 |
 | `git_name` / `email` | 首次询问，默认空 | 全局 Git 姓名和邮箱；空值不生成对应 user 项 |
 | `hostname` | 当前主机名，保留已有值 | 本机模板数据，不应把渲染结果加入公共仓库 |
 | `osid` | 初始化按 OS/发行版计算 | apt 判断支持的 Debian/Ubuntu/Pop!_OS/Raspbian 系统 |
-| `package_cask_groups` | macOS 默认 desktop 加 company 或 personal | 覆盖 cask 组选择；`[]` 表示不选 cask，当前两个角色附加组为空 |
-| `package_cask_exclude` | 默认不排除 | 从选中 cask 中排除包名；不卸载现有软件。排除 iterm2、ghostty、karabiner-elements 时也不再管理其配置 |
+| `package_cask_exclude` | 默认不排除 | 从 macOS casks 中排除包名；不卸载现有软件。排除 iterm2、ghostty、karabiner-elements 时也不再管理其配置 |
+| `skills_kept` | 默认空 | 本机私有 skill 名列表，合并进 `skills.kept` 且不写入公开仓库；re-init 会保留 |
 
-软件完整清单在 [packages.yaml](../home/.chezmoidata/packages.yaml)。core 的软件入口
-会报错，不是另一份精简安装清单。
-
-`update_component` 是外部资源模板的选择值：默认 config，更新 CLI 用 `--component`
-覆盖。只有 full + externals 才启用外部资源；`packages` 和 `external_lock`
-由仓库 `.chezmoidata/` 提供，不需要复制到每台机器的 data。
+软件完整清单在 [packages.yaml](../home/.chezmoidata/packages.yaml)。`packages` 和
+`external_lock` 由仓库 `.chezmoidata/` 提供，不需要复制到每台机器的 data。
+`skip_externals` 是 `--no-externals` 使用的临时覆盖开关（默认为 false）。
 
 ## Git、SSH 与 Workspace
 
@@ -37,7 +34,7 @@
 | `git_hooks_path` | 未设置时不写 | 保留本机管理工具要求的 `core.hooksPath`，不安装 hooks |
 | `ssh_managed` | 默认关闭 | 管理 `~/.ssh/config`、分类 include 和连接复用目录 |
 | `ssh_1password_agent` | 默认关闭；macOS | 使用 1Password SSH agent；需已启用 SSH 管理和本机 App 的 agent |
-| `ssh_personal_fleet` | 未设置时看 document | 本机私有 infra 仓库的绝对路径；用其 `scripts/fleet.py ssh` 从 `fleet.json` 生成 personal.conf，不读 1Password、可无人值守；路径下没有 `fleet.json`（如外置盘未挂载）时跳过该文件 |
+| `ssh_personal_fleet` | 未设置时看 document | 本机私有 infra 仓库的绝对路径；调用其 `scripts/fleet ssh` 从 `fleet.json` 生成 personal.conf，不读 1Password、可无人值守；缺少 `fleet.json` 或 `scripts/fleet` 时跳过该文件 |
 | `ssh_personal_document` / `ssh_personal_vault` | document 未设置时忽略 personal.conf；vault 可选 | 没有 infra 仓库的机器从 1Password 文档渲染个人主机清单 |
 | `ssh_personal_pubkey` | 默认空 | 渲染公钥文件，供主机选钥及个人 Git 签名使用；不渲染私钥 |
 | `workspace_root` | 未设置时忽略 `~/workspace` 目标 | 把 `~/workspace` 管为指向指定目录的符号链接 |
@@ -60,21 +57,14 @@ Zsh 在有效的 SSH agent 转发会话中维护 `~/.ssh/agent-forwarded.sock`�
 | `claude_proxy` | 非 ephemeral macOS 默认 true，其他默认 false | 合并 Claude 代理 env；macOS full 同时管理 GUI 代理 LaunchAgent |
 | `automation_git` | 默认关闭 | Claude 子进程 Git 使用 gh HTTPS 凭据和本机 `~/.ssh/automation-signing` |
 | `automation_git_global` | 默认关闭 | 把 `automation_git` 的做法用到这台机器上所有 git（终端、Codex 等）：写进 `~/.config/git/config` 末尾，个人目录也用本机签名钥；适合无人值守的远程开发主机 |
-| `automation_signing_pubkey` | 默认空 | 与 `personal_email` 一起增加本地 Git allowed signer；不生成私钥 |
-| `roost_hooks` | 已退役；未设置时忽略 Codex | true/false 均只清理旧 Claude/Codex hooks 和 notify 包装，不再启用 Roost |
-| `tmux_agent_notify` | 已退役（2026-11，随 cmux） | 保留的旧值只用于下次 apply 时移除 Claude 里 `tmux-agent-notify` 的 hook |
+| `automation_signing_pubkey` | 默认空 | 为 `personal_email` 和 `email`（若不同）增加本地 Git allowed signer；不生成私钥 |
 
 NO_PROXY 列表在 [proxy.json.tmpl](../home/.chezmoitemplates/proxy.json.tmpl) 中共享，
 目前不是单独的 data 选项。`claude_proxy` 不控制 shell 的 proxyon/proxyoff。
 GUI plist 只设置登录会话环境，首次需加载；修改已加载项后需重新加载并重启目标应用。
 不要重复 bootstrap 已加载的 job 来代替重载。
 
-Claude 代理开启，或 data 存在 `automation_git`、`roost_hooks`、`tmux_agent_notify` 任一键时参与管理。Codex 只要 data 中
-存在 `roost_hooks` 键就参与管理，因此 false 和删除键的含义不同。
-Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 notify 包装，
-接受单行或多行 TOML 数组（含注释和尾逗号）；无旧包装时原样保留，
-需要迁移时只替换 notify 项，不会重写整份 TOML。
-登录凭据、会话、记忆、其他 Codex 设置和 Roost 程序本身由各工具维护。
+Claude 代理开启，或 data 存在 `automation_git` 键时参与管理 `~/.claude/settings.json`。
 
 ## 运行时环境变量与本机文件
 
@@ -98,11 +88,7 @@ Codex hooks 合并到 `~/.codex/hooks.json`；config.toml 模板只迁移旧 not
 单独处理已有 job。禁用 GUI 代理还需清理登录会话里已设置的环境并重启应用。
 
 `claude_proxy=false` 不会自动删除 Claude 已有代理 env。
-`automation_git=false` 可清理模板识别为自有的 Git env，前提是 Claude 目标仍在
-托管范围内。旧 `roost_hooks` 与 `tmux_agent_notify` 无论 true/false 都只触发清理。
-先保留旧键并对目标执行 diff/apply；确认自有 hooks 已移除后，可从本机 data 删除旧键。
-其他应用和用户 hooks 保留，清理不需要安装 Roost。
-删除 `roost_hooks` 键会直接忽略 Codex，无法触发其清理。
+`automation_git=false` 可清理模板识别为自有的 Git env（并在 `env` 清空时移除空对象），前提是 Claude 目标仍在托管范围内。
 
 重新 init 会保留初始化模板中列明的现有开关和参数；新加入的自定义 data 必须
 确认模板是否保留。始终检查新配置和目标 diff，再做 apply。

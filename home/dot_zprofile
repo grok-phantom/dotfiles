@@ -27,4 +27,3 @@ if [[ -n "$SSH_CONNECTION" && -S "$SSH_AUTH_SOCK" && "$SSH_AUTH_SOCK" != "$HOME/
     ln -sfn -- "$SSH_AUTH_SOCK" "$HOME/.ssh/agent-forwarded.sock" &&
     export SSH_AUTH_SOCK="$HOME/.ssh/agent-forwarded.sock"
 fi
-{{/* vim: set filetype=zsh: */}}

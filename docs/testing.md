@@ -2,7 +2,7 @@
 
 The canonical command is `./scripts/test all` (`make test` is an alias). Test tooling
 requires Python 3.11+; this does not change the update CLI's Python 3.9+ support.
-The launcher uses `PYTHON` when provided, otherwise tries Python 3.14, 3.13,
+The launcher uses `PYTHON` when provided, otherwise tries Python 3.15, 3.14, 3.13,
 `~/opt/miniforge3/bin/python3.13`, 3.12, 3.11, then a suitable `python3`.
 It never installs anything. An explicit unsupported
 interpreter is rejected, not silently replaced.
@@ -20,10 +20,10 @@ uploaded by the CI workflow. Do not put reports into the managed `home/` tree.
 
 | Suite | Real execution | Limit |
 | --- | --- | --- |
-| `unit` | Update, migration, diagnostics, recovery, upload and preference-backup cases, real chezmoi rendering and temporary target writes | Network/package managers/Miniforge installer and macOS preferences are mocks; no host software or settings changed |
+| `unit` | Thin wrapper, template, migration, diagnostics, upload, skills and preference-backup cases, real chezmoi rendering and temporary target writes | Network/package managers/Miniforge installer and macOS preferences are mocks; no host software or settings changed |
 | `static` | Python/JSON/TOML parsing; discovered shell tools/configs; templates rendered for macOS/Linux × core/full before syntax checks; whitespace and lock format | No shell bodies executed, template apply, download, external checksum verification or system validation |
-| `cached-externals` | Verifies actual bytes of 25 supplied locked resources, temporary full apply/verify/repeat | Requires an existing cache; no downloads or installers; does not prove plugins work in a login session |
-| `runtime` | Full Zsh load/completion init, Vim Python/Jedi/fzf/Tagbar/ALE, dedicated Tmux session/config | Requires the locked cache and existing tools; synthetic config/HOME; no installers |
+| `cached-externals` | Verifies actual bytes of 20 supplied locked resources, temporary full apply/verify/repeat | Requires an existing cache; no downloads or installers; does not prove plugins work in a login session |
+| `runtime` | Full Zsh load/completion init, Vim Tagbar/ALE/fzf, dedicated Tmux session/config | Requires the locked cache and existing tools; synthetic config/HOME; no installers |
 | `all` | `unit` + `static` | Does not include cache integration, runtime, VM or live software installation |
 
 The launcher isolates HOME, XDG paths, Git global/system configuration, temporary
@@ -42,21 +42,6 @@ Python and tool versions, test count, UTC timestamps and SHA-256 of each evidenc
 Reports from dirty worktrees are development evidence; rerun from the committed clean
 tree for a release record. A passing report applies only to the recorded platform.
 
-New recovery cases prove that a forward revert can restore a synthetic target,
-an injected partial write is reported without pretending to roll back, manual backup
-restoration permits replanning, and switching full to core preserves optional files.
-The partial failure is injected, not a real disk-full or OS permission failure.
-VM recovery, backups of real software and installed package versions need separate
-acceptance in [the VM plan](macos-vm-acceptance.md).
-
-Shell discovery follows shebangs, Zsh configuration filenames and completion paths, including new
-untracked files in the checkout. Templates use synthetic config, HOME, state and
-cache; shared template helpers are loaded from source. The four platform/profile
-combinations cover both company and personal roles, but do not exhaust every
-capability or host-data combination. Syntax checks do not source scripts or run
-their commands. Regressions include an invalid Linux/full-only branch and a marker
-that must never be created by the checked shell body.
-
 Preference tests use typed plist exports from an in-memory `defaults` stand-in.
 They cover a preview without writes, backup-before-write, original value types and
 absent keys, preservation of unrelated edits, undoing a restore, repeated no-op
@@ -64,16 +49,6 @@ apply, read/backup/write failures, rejected backup keys and readback mismatches.
 These tests do not change real preferences or prove that macOS UI honors the keys.
 Upload tests use a local SSH stand-in and temporary clipboard: write failures
 remain fatal, while failed old-file cleanup warns without discarding a successful upload.
-
-Source-snapshot regressions cover ignored files before/after planning, preservation
-of unmanaged targets, intentionally committed files matching ignore rules, and
-rejection/preservation of ordinary untracked, staged and unstaged source changes.
-They also verify pinned candidate commits when a branch moves, refusal when HEAD
-changes during validation, and that late working-tree edits cannot change the
-validated apply source. Real chezmoi performs the target writes; the late-edit
-injection controls timing only. Apply and its verification use the same disposable
-export, which is also cleaned on failure. This does not make target writes atomic
-or protect against concurrent edits to the target/config or untrusted templates.
 
 ## CI scope and dependency provenance
 

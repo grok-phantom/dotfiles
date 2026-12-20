@@ -85,14 +85,15 @@ claude_proxy = false
 ```sh
 ./scripts/check-linux --profile core
 ./scripts/test all
-./scripts/dotfiles plan --profile core --diff --plan /tmp/dotfiles-core-01.json
-./scripts/dotfiles apply --profile core --plan /tmp/dotfiles-core-01.json --yes
+./scripts/dotfiles diff --profile core
+./scripts/dotfiles apply --profile core --dry-run
+./scripts/dotfiles apply --profile core
 ./scripts/dotfiles verify --profile core
 zsh -l
 ```
 
-计划文件名每次换新。diff 可能包含本机私有数据，只在本机查看。
-更新 CLI 默认 full，即使 data.profile 是 core，也必须在每个阶段显式传 `--profile core`。
+diff 可能包含本机私有数据，只在本机查看。
+若本机 `data.profile` 已设为 `core`，后续可省略 `--profile core`。
 `zsh -l` 用来试运行；仓库不会执行 chsh。SSH 远端命令要使用实际登录 shell，
 若账户默认仍是 Bash，显式使用 `zsh -lc 'command'` 才能加载这里的 Zsh 配置。
 
@@ -162,12 +163,12 @@ Miniforge 可选，不是使用 Zsh 或系统 Python 的前置条件。
 
 ```sh
 ./scripts/check-linux --profile full
-./scripts/dotfiles plan --profile full --component externals --diff --plan /tmp/dotfiles-full-01.json
-./scripts/dotfiles apply --profile full --component externals --plan /tmp/dotfiles-full-01.json --yes
-./scripts/dotfiles verify --profile full --component externals
+./scripts/dotfiles apply --profile full --dry-run
+./scripts/dotfiles apply --profile full
+./scripts/dotfiles verify --profile full
 ```
 
-externals 会下载并校验锁定资源，exact 目录可能清理额外文件，必须审查 diff。
+`full` 默认下载并校验锁定外部资源，exact 目录可能清理额外文件，先用 `--dry-run` 审查。
 无桌面会话中的 `copypath` 可通过支持 OSC 52 的交互终端复制路径，见[命令速查](commands.md#shell-日常操作)。
 桌面通知仍依赖目标机器的桌面环境。
 

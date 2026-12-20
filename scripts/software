@@ -81,24 +81,18 @@ def miniforge(args, machine):
 def package_data(args):
     data = run(['chezmoi', '--source', args.repo, '--destination', args.target,
                 '--config', args.config, '--no-tty', 'execute-template',
-                '{{ dict "packages" .packages "homebrew" .homebrew "sudo" .sudo "osid" .osid "company" (get . "company") "groups" (get . "package_cask_groups") "exclude" (get . "package_cask_exclude") | toJson }}'], stage='software configuration')
+                '{{ dict "packages" .packages "homebrew" (get . "homebrew") "sudo" (get . "sudo") "osid" (get . "osid") "exclude" (get . "package_cask_exclude") | toJson }}'], stage='software configuration')
     return json.loads(data)
 
 
 def selected_casks(packages, data):
-    groups = {'personal': [], 'company': [], **packages.get('cask_groups', {})}
-    groups['desktop'] = packages.get('casks', [])
-    selected = data.get('groups', '')
-    if selected == '':
-        selected = ['desktop', 'company' if data.get('company') else 'personal']
+    casks = packages.get('casks', [])
     excluded = data.get('exclude', '')
-    if excluded == '':
+    if excluded == '' or excluded is None:
         excluded = []
-    if not isinstance(selected, list) or any(not isinstance(x, str) or x not in groups for x in selected):
-        raise Stop('package_cask_groups must be a list of known cask groups')
     if not isinstance(excluded, list) or any(not isinstance(x, str) or not re.fullmatch(r'[a-z0-9][a-z0-9@+._/-]*', x) for x in excluded):
         raise Stop('package_cask_exclude must be a list of cask names')
-    return list(dict.fromkeys(name for group in selected for name in groups[group] if name not in excluded))
+    return list(dict.fromkeys(name for name in casks if name not in excluded))
 
 
 def packages(args, machine):
@@ -195,13 +189,13 @@ def main():
         args.target = args.target.resolve()
         args.config = args.config.resolve()
         machine = common.host()
-        if args.profile != 'full':
+        if args.profile != 'full' and args.component != 'skills':
             raise Stop('Software components require --profile full; core never installs or upgrades software')
         if os.geteuid() == 0:
             raise Stop('Run as the target user; apt uses an explicit sudo step')
         if not args.target.is_dir() or not os.access(args.target, os.W_OK):
             raise Stop('Target home must exist and be writable')
-        if run(['git', '-C', args.repo, 'status', '--porcelain=v1', '--untracked-files=all']):
+        if args.action in ('apply', 'install', 'upgrade') and run(['git', '-C', args.repo, 'status', '--porcelain=v1', '--untracked-files=all']):
             raise Stop('Dirty source: manually save/reconcile changes before software maintenance')
         with common.diagnostic_session(args.diagnostic_dir, args.repo):
             if args.component == 'miniforge':

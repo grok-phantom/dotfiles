@@ -5,7 +5,6 @@ Pinned on 2026-10-03. The source repository baseline was `7a618ee5c11894cb6739bb
 - Archive commits were resolved from each upstream's public Git refs, then the exact
   `https://codeload.github.com/OWNER/REPO/tar.gz/COMMIT` bytes were downloaded and SHA-256 hashed.
 - Powerlevel10k retains the previous v1.18.0 selection, resolved to its commit.
-- Jedi/Parso use the gitlink commits in the selected jedi-vim tree, rather than independent latest refs.
 - Fonts use a fixed powerlevel10k-media commit and hashes of each raw TTF download.
 - The Yazi smart-enter directory is selected from a fixed yazi-rs/plugins archive.
 - Miniforge 26.9.4-2 (updated 2026-12-07; first pinned at 26.1.1-3) is a versioned release with all four existing OS/architecture choices.
@@ -46,8 +45,7 @@ archive and checksum as `.vim_runtime`. Its explicit target is `.vim/bundle/ale`
 because `.vim_runtime/sources_non_forked` remains locally managed and ignored.
 This adds no upstream version change and does not take over the local directory.
 
-`verify` only reads installed state. The reviewed Quicklook patch revision and hash
-live in `scripts/dotfiles_lib/quicklook.py` and must be reviewed with a lock update.
+`verify` only reads installed state.
 The lock pins source commits, not every upstream downloaded binary or build dependency.
 
 The Yazi md-glow previewer was added on 2026-12-01 at yunmango/yazi-markdown-viewer
@@ -60,9 +58,13 @@ Updated on 2026-12-07 with the same fixed-URL download and SHA-256 procedure:
 
 - Oh My Zsh, fzf.vim and vim-oscyank move to their default-branch heads (no release tags).
 - Powerlevel10k moves from v1.18.0 to the v1.21.0 release commit.
-- jedi-vim moves to its head, whose Jedi gitlink is the v0.20.1 release commit; Parso
-  (v0.8.7, required `>=0.8.7,<0.9.0`), typeshed and django-stubs gitlinks are unchanged.
 - zsh-vi-mode stays put: its untagged master took about 80 refactoring commits in the
   week before review, so it waits for a release or a quieter head.
 - yazi-rs/plugins stays put: `smart-enter.yazi`, the only extracted directory, is unchanged.
 - Miniforge 26.9.4-2 installers were downloaded and matched the official `.sh.sha256` assets.
+
+Updated on 2026-12-20:
+
+- Removed `jedi-vim` and its four nested submodule archives (`jedi`, `typeshed`,
+  `django-stubs`, `parso`), bringing `external-lock.json` from 25 to 20 entries.
+  `home/.chezmoiremove` deletes `.vim/bundle/jedi-vim` on existing hosts.

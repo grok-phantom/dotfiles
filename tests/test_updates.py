@@ -80,10 +80,8 @@ class Fixture(unittest.TestCase):
     def cli(self, *args, okay=True):
         return self.cmd([sys.executable, ROOT/'scripts/dotfiles', *args, *self.options], okay=okay)
 
-    def plan_apply(self, name='plan.json', *args):
-        path = self.root/name
-        self.cli('plan', '--plan', path, *args)
-        self.cli('apply', '--plan', path, '--yes', *args)
+    def apply(self, *args):
+        self.cli('apply', *args)
 
     def mock(self, name, content):
         path = self.bin/name
@@ -96,81 +94,87 @@ class Fixture(unittest.TestCase):
 
 
 class UpdateTests(Fixture):
+    def test_status_and_diff_are_read_only_even_when_source_is_dirty(self):
+        (self.repo/'home/dot_probe').write_text('edited\n')
+        status = self.cli('status').stdout
+        self.assertIn('.probe', status)
+        diff = self.cli('diff').stdout
+        self.assertIn('edited', diff)
+        self.assertEqual(list(self.target.iterdir()), [])
+        self.assertFalse((self.root/'unexpected').exists())
+
     def test_default_status_read_only(self):
         self.cli()
         self.assertEqual(list(self.target.iterdir()), [])
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_default_plan_selects_full_without_writing_targets(self):
-        plan = self.root/'default.json'
-        self.cli('plan', '--plan', plan)
-        self.assertEqual(json.loads(plan.read_text())['profile'], 'full')
-        self.assertEqual(list(self.target.iterdir()), [])
+    def test_apply_dry_run_makes_no_writes(self):
+        output = self.cli('apply', '--dry-run').stdout
+        self.assertIn('.probe', output)
+        self.assertFalse((self.target/'.probe').exists())
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_plan_apply_verify_repeat(self):
-        plan = self.root/'plan.json'
-        self.cli('plan', '--plan', plan)
-        self.assertFalse((self.target/'.probe').exists())
-        self.cli('apply', '--plan', plan, okay=False)
-        self.cli('apply', '--plan', plan, '--yes')
+    def test_apply_verify_repeat(self):
+        self.cli('apply')
         self.cli('verify')
-        self.plan_apply('second.json')
+        self.cli('apply')
         self.assertEqual((self.target/'.probe').read_text(), 'before\n')
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_dirty_source_rejected_preserved(self):
-        (self.repo/'home/dot_probe').write_text('user source\n')
-        for command in ('status', 'fetch', 'plan'):
-            result = self.cli(command, okay=False)
-            self.assertIn('Dirty source', result.stderr)
-        self.assertEqual((self.repo/'home/dot_probe').read_text(), 'user source\n')
-
-    def test_target_changes_preserved(self):
-        self.plan_apply()
-        (self.target/'.probe').write_text('user target\n')
-        result = self.cli('plan', okay=False)
-        self.assertIn('Target has local changes', result.stderr)
-        self.assertEqual((self.target/'.probe').read_text(), 'user target\n')
-
-    def test_app_edits_to_modify_targets_are_not_drift(self):
-        (self.repo/'home/modify_dot_shared').write_text(
-            '{{- /* chezmoi:modify-template */ -}}\n{{ .chezmoi.stdin | default "managed\\n" }}')
+    def test_default_profile_respects_chezmoi_config(self):
+        (self.repo/'home/dot_optional').write_text('full only\n')
+        (self.repo/'home/.chezmoiignore.tmpl').write_text('{{ if ne (get . "profile") "full" }}.optional\n{{ end }}')
         self.commit()
-        self.plan_apply()
-        (self.target/'.shared').write_text('app edit\n')
-        self.plan_apply('second.json')
-        self.assertEqual((self.target/'.shared').read_text(), 'app edit\n')
-        (self.target/'.probe').write_text('user target\n')
-        self.assertIn('Target has local changes', self.cli('plan', okay=False).stderr)
+        self.config.write_text(json.dumps({'data': {'profile': 'core', 'ephemeral': False,
+            'company': False, 'homebrew': True, 'sudo': False, 'osid': 'darwin', 'email': ''}}))
+        self.cli('apply')
+        self.assertTrue((self.target/'.probe').exists())
+        self.assertFalse((self.target/'.optional').exists())
 
-    def test_stale_target_and_config_plans_stop(self):
-        plan = self.root/'plan.json'
-        self.cli('plan', '--plan', plan)
-        (self.target/'.probe').write_text('new user file\n')
-        self.cli('apply', '--plan', plan, '--yes', okay=False)
-        self.assertEqual((self.target/'.probe').read_text(), 'new user file\n')
-        (self.target/'.probe').unlink()
-        self.config.write_text(self.config.read_text()+'\n')
-        result = self.cli('apply', '--plan', plan, '--yes', okay=False)
-        self.assertIn('stale', result.stderr)
-        self.assertFalse((self.target/'.probe').exists())
+    def test_no_externals_skips_external_template_offline(self):
+        (self.repo/'home/.chezmoiexternal.toml.tmpl').write_text(
+            '{{- if not (get . "skip_externals") -}}\n'
+            '[".ext/test"]\n'
+            '    type = "archive"\n'
+            '    url = "https://127.0.0.1:1/unreachable.tar.gz"\n'
+            '    checksum.sha256 = "' + '0'*64 + '"\n'
+            '{{- end -}}\n')
+        self.commit()
+        self.cli('status', '--no-externals')
+        self.cli('apply', '--no-externals')
+        self.cli('verify', '--no-externals')
+        self.assertTrue((self.target/'.probe').exists())
+        self.assertFalse((self.target/'.ext/test').exists())
 
-    def test_fast_forward_only_and_pinned_plan(self):
-        self.plan_apply()
+    def test_apply_pull_fast_forwards_and_refuses_dirty_or_non_ff(self):
+        remote = self.root/'remote.git'
+        self.cmd(['git', 'clone', '--bare', self.repo, remote])
+        self.git('remote', 'add', 'origin', str(remote))
         base = self.git('rev-parse', 'HEAD')
         self.git('switch', '-c', 'candidate')
         (self.repo/'home/dot_probe').write_text('after\n')
         self.commit()
         candidate = self.git('rev-parse', 'HEAD')
+        self.git('push', 'origin', 'candidate:main')
         self.git('switch', 'main')
-        plan = self.root/'next.json'
-        self.cli('plan', '--ref', candidate, '--plan', plan)
+        self.cli('fetch')
         self.assertEqual(self.git('rev-parse', 'HEAD'), base)
-        self.cli('apply', '--plan', plan, '--yes')
+        (self.repo/'home/dot_probe').write_text('dirty\n')
+        self.assertIn('Dirty source', self.cli('apply', '--pull', okay=False).stderr)
+        self.git('checkout', '--', 'home/dot_probe')
+        self.cli('apply', '--pull')
         self.assertEqual(self.git('rev-parse', 'HEAD'), candidate)
         self.assertEqual((self.target/'.probe').read_text(), 'after\n')
-        self.cli('plan', '--ref', base, okay=False)
+        # Non-fast-forward FETCH_HEAD fails cleanly.
+        self.git('switch', '-c', 'side', base)
+        (self.repo/'home/dot_probe').write_text('side\n')
+        self.commit()
+        side = self.git('rev-parse', 'HEAD')
+        self.git('switch', 'main')
+        (self.repo/'home/dot_probe').write_text('diverged\n')
+        self.commit()
+        (self.repo/'.git/FETCH_HEAD').write_text(f'{side}\t\tbranch main of {remote}\n')
+        self.cli('apply', '--pull', okay=False)
 
     def test_fetch_failure_does_not_apply(self):
         before = self.git('rev-parse', 'HEAD')
@@ -179,7 +183,7 @@ class UpdateTests(Fixture):
         self.assertEqual(self.git('rev-parse', 'HEAD'), before)
         self.assertFalse((self.target/'.probe').exists())
 
-    def test_fetch_only_then_review(self):
+    def test_fetch_only_without_applying(self):
         remote = self.root/'remote.git'
         self.cmd(['git', 'clone', '--bare', self.repo, remote])
         self.git('remote', 'add', 'origin', str(remote))
@@ -187,21 +191,15 @@ class UpdateTests(Fixture):
         self.cli('fetch')
         self.assertEqual(self.git('rev-parse', 'HEAD'), before)
         self.assertFalse((self.target/'.probe').exists())
-        self.cli('plan', '--ref', 'FETCH_HEAD')
 
-    def test_render_error_prevents_source_advance(self):
-        base = self.git('rev-parse', 'HEAD')
-        self.git('switch', '-c', 'broken')
-        (self.repo/'home/dot_bad.tmpl').write_text('{{ fail "broken template" }}')
-        self.commit()
-        self.git('switch', 'main')
-        self.cli('plan', '--ref', 'broken', okay=False)
-        self.assertEqual(self.git('rev-parse', 'HEAD'), base)
-        self.assertFalse((self.target/'.probe').exists())
-
-    def test_core_rejects_externals(self):
-        self.cli('plan', '--profile', 'core', '--component', 'externals', okay=False)
-        self.assertFalse((self.root/'unexpected').exists())
+    def test_apply_refuses_root(self):
+        args = types.SimpleNamespace(command='apply', repo=self.repo, target=self.target, config=self.config,
+                                     profile=None, no_externals=False, dry_run=False, pull=False,
+                                     state=self.root/'state.boltdb', cache=self.root/'cache',
+                                     remote='origin', branch='main', diagnostic_dir=None)
+        with patch.object(UPDATE.os, 'geteuid', return_value=0):
+            with self.assertRaisesRegex(UPDATE.Stop, 'without sudo'):
+                UPDATE.dispatch(args)
 
     def test_unsupported_os_arch(self):
         for system, arch in [('Windows', 'x86_64'), ('Linux', 'riscv64'), ('Darwin', 'aarch64')]:
@@ -234,33 +232,6 @@ class UpdateTests(Fixture):
                 if process.poll() is None:
                     process.kill()
                     process.wait()
-
-    def test_permissions_rejected(self):
-        args = types.SimpleNamespace(repo=self.repo, target=self.target, config=self.config)
-        update = UPDATE.Updates(args)
-        with patch.object(UPDATE.os, 'access', return_value=False):
-            with self.assertRaisesRegex(UPDATE.Stop, 'not writable'):
-                update.permissions(['.probe'])
-
-    def test_apply_failure_does_not_verify(self):
-        args = types.SimpleNamespace(repo=self.repo, target=self.target, config=self.config, profile='full',
-                                     component='config', state=self.root/'state.boltdb', cache=self.root/'cache',
-                                     yes=True, plan=self.root/'plan.json')
-        self.cli('plan', '--plan', args.plan)
-        update = UPDATE.Updates(args)
-        original = update.cm
-        writes = []
-        def fail_apply(source, command, *values):
-            if command in ('apply', 'verify'):
-                writes.append((Path(source), command))
-            if command == 'apply':
-                raise UPDATE.Stop('Injected failure')
-            return original(source, command, *values)
-        with patch.object(update, 'cm', side_effect=fail_apply):
-            with self.assertRaisesRegex(UPDATE.Stop, 'No automatic rollback'):
-                update.apply()
-        self.assertEqual([command for _, command in writes], ['apply'])
-        self.assertFalse(writes[0][0].exists(), 'Failed apply left its temporary source export')
 
 
 class SoftwareTests(Fixture):
@@ -299,6 +270,16 @@ echo installed >> "$TEST_ROOT/install-log"
         self.software('packages', 'install', '--profile', 'core', '--yes', okay=False)
         self.software('miniforge', 'apply', '--profile', 'core', '--yes', okay=False)
         self.assertFalse((self.root/'unexpected').exists())
+
+    def test_skills_allowed_on_core_and_read_only_on_dirty_tree(self):
+        shutil.copy(ROOT/'home/.chezmoidata/skills.yaml', self.repo/'home/.chezmoidata/skills.yaml')
+        self.commit()
+        (self.repo/'home/dot_probe').write_text('dirty\n')
+        self.software('skills', 'plan', '--profile', 'core')
+        self.software('skills', 'audit', '--profile', 'core')
+        self.software('miniforge', 'plan')
+        self.assertIn('Dirty source', self.software('miniforge', 'apply', '--yes', okay=False).stderr)
+        self.assertIn('Dirty source', self.software('skills', 'install', '--yes', okay=False).stderr)
 
     def test_default_python_does_not_write_source_bytecode(self):
         scripts = self.repo/'scripts'
@@ -396,24 +377,29 @@ class TemplateTests(Fixture):
         self.commit()
         self.mock('brew', 'if [ "${1:-}" = --prefix ]; then echo /mock/brew; else exit 97; fi\n')
 
-    def chezmoi(self, profile, component, command, *args, okay=True, extra=None):
-        data = dict(profile=profile, update_component=component)
+    def chezmoi(self, profile, skip_externals, command, *args, okay=True, extra=None):
+        data = dict(profile=profile)
+        if skip_externals:
+            data['skip_externals'] = True
         if extra:
             data.update(extra)
-        return self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,
-            '--config', self.config, '--persistent-state', self.root/'state.boltdb',
-            '--cache', self.root/'cache', '--override-data', json.dumps(data),
-            command, *args], okay=okay)
+        cmd = ['chezmoi', '--source', self.repo, '--destination', self.target,
+               '--config', self.config, '--persistent-state', self.root/'state.boltdb',
+               '--cache', self.root/'cache', '--override-data', json.dumps(data)]
+        if skip_externals:
+            cmd.append('--refresh-externals=never')
+        return self.cmd(cmd + [command, *args], okay=okay)
 
     def test_missing_profile_defaults_full_without_managing_credentials(self):
         for company in (False, True):
             self.config.write_text(json.dumps({'data': {'ephemeral': False,
                 'company': company, 'homebrew': True, 'sudo': False,
-                'osid': 'darwin', 'email': ''}}))
+                'osid': 'darwin', 'email': '', 'skip_externals': True}}))
             result = self.cmd(['chezmoi', '--source', self.repo,
                 '--destination', self.target, '--config', self.config,
                 '--persistent-state', self.root/'state.boltdb',
-                '--cache', self.root/'cache', 'dump', '--format=json'])
+                '--cache', self.root/'cache', '--refresh-externals=never',
+                'dump', '--format=json'])
             contents = json.loads(result.stdout)
             self.assertIn('.vimrc', contents)
             self.assertIn('.tmux.conf', contents)
@@ -425,7 +411,7 @@ class TemplateTests(Fixture):
 
     def test_core_and_full_isolation_and_shell_syntax(self):
         for profile in ('core','full'):
-            contents = json.loads(self.chezmoi(profile, 'config', 'dump', '--format=json').stdout)
+            contents = json.loads(self.chezmoi(profile, True, 'dump', '--format=json').stdout)
             self.assertNotIn('.tmux', contents)
             if profile == 'core':
                 self.assertNotIn('.vimrc', contents)
@@ -449,32 +435,42 @@ class TemplateTests(Fixture):
         external = self.target/'.oh-my-zsh'
         external.mkdir()
         (external/'user-plugin.txt').write_text('keep me\n')
-        self.plan_apply('full.json', '--profile', 'full')
+        self.apply('--profile', 'full', '--no-externals')
         self.assertEqual((external/'user-plugin.txt').read_text(), 'keep me\n')
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_externals_rendered_only_for_explicit_full(self):
+    def test_externals_rendered_only_for_full_without_skip(self):
         path = self.repo/'home/.chezmoiexternal.toml.tmpl'
-        for profile, component in [('core','config'), ('full','config'), ('core','externals')]:
-            output = self.chezmoi(profile, component, 'execute-template', '--file', path).stdout
+        for profile, skip in [('core', True), ('full', True), ('core', False)]:
+            output = self.chezmoi(profile, skip, 'execute-template', '--file', path).stdout
             self.assertEqual(output.strip(), '')
-        output = self.chezmoi('full','externals','execute-template','--file',path).stdout
-        self.assertEqual(output.count('checksum.sha256'),25)
+        output = self.chezmoi('full', False, 'execute-template', '--file', path).stdout
+        self.assertEqual(output.count('checksum.sha256'), 20)
+        self.assertNotIn('jedi-vim', output)
         self.assertNotIn('master', output)
         self.assertNotIn('latest', output)
         self.assertNotIn('168h', output)
 
-    def test_yazi_markdown_uses_md_glow_only_when_installed(self):
-        # A config-only apply must not route Markdown to a plugin it does not install.
-        target = self.target/'.config/yazi/yazi.toml'
-        def rendered(component):
-            return self.chezmoi('full', component, 'cat', target).stdout
-        self.assertNotIn('md-glow', rendered('config'))
-        self.assertIn('run = "md-glow"', rendered('externals'))
-        plugin = self.target/'.config/yazi/plugins/md-glow.yazi/main.lua'
-        plugin.parent.mkdir(parents=True)
-        plugin.write_text('return {}\n')
-        self.assertIn('run = "md-glow"', rendered('config'))
+    def test_yazi_plugins_gated_on_externals_or_installed_plugin(self):
+        for config_name, plugin_name, needle in [
+            ('yazi.toml', 'md-glow.yazi', 'run = "md-glow"'),
+            ('keymap.toml', 'smart-enter.yazi', 'run  = "plugin smart-enter"'),
+        ]:
+            with self.subTest(config=config_name):
+                target = self.target/'.config/yazi'/config_name
+                self.assertNotIn(needle, self.chezmoi('full', True, 'cat', target).stdout)
+                self.assertIn(needle, self.chezmoi('full', False, 'cat', target).stdout)
+                plugin = self.target/'.config/yazi/plugins'/plugin_name/'main.lua'
+                plugin.parent.mkdir(parents=True, exist_ok=True)
+                plugin.write_text('return {}\n')
+                self.assertIn(needle, self.chezmoi('full', True, 'cat', target).stdout)
+
+    def test_vim_config_uses_exepath_fzf_and_pathogen_guard(self):
+        vim = self.chezmoi('full', True, 'execute-template', '--file',
+                           self.repo/'home/private_dot_config/vim/my_configs.vim.tmpl').stdout
+        self.assertIn("exepath('fzf')", vim)
+        self.assertIn("autoload/pathogen.vim", vim)
+        self.assertNotIn('/mock/brew', vim)
 
     def test_agent_skills_have_claude_links(self):
         home = self.repo/'home'
@@ -487,11 +483,11 @@ class TemplateTests(Fixture):
 
     def test_linux_template_platform_guards(self):
         extra = {'chezmoi': {'os':'linux','arch':'arm64','osRelease':{'id':'ubuntu'}}, 'osid':'linux-ubuntu'}
-        contents = json.loads(self.chezmoi('full','config','dump','--format=json',extra=extra).stdout)
+        contents = json.loads(self.chezmoi('full', True, 'dump', '--format=json', extra=extra).stdout)
         self.assertNotIn('.config/karabiner/karabiner.json', contents)
         self.assertFalse(any(x.startswith('Library/') for x in contents))
-        external = self.chezmoi('full','externals','execute-template','--file',
-            self.repo/'home/.chezmoiexternal.toml.tmpl',extra=extra).stdout
+        external = self.chezmoi('full', False, 'execute-template', '--file',
+            self.repo/'home/.chezmoiexternal.toml.tmpl', extra=extra).stdout
         self.assertIn('.local/share/fonts', external)
         self.assertNotIn('Library/Fonts', external)
 
@@ -502,7 +498,7 @@ class TemplateTests(Fixture):
         manifest.write_text(json.dumps({'external_lock':[{'target':'test.ttf','kind':'font',
             'url':asset.as_uri(), 'sha256':'0'*64}]}))
         self.commit()
-        self.cli('plan','--profile','full','--component','externals',okay=False)
+        self.cli('apply', '--profile', 'full', okay=False)
         self.assertFalse((self.target/'Library/Fonts/test.ttf').exists())
 
     def test_external_archives_with_own_config_are_consistent(self):
@@ -519,68 +515,86 @@ class TemplateTests(Fixture):
                                sha256=hashlib.sha256(archive.read_bytes()).hexdigest()))
         (self.repo/'home/.chezmoidata/external-lock.json').write_text(json.dumps({'external_lock':locked}))
         self.commit()
-        self.plan_apply('externals.json','--profile','full','--component','externals')
-        self.cli('verify','--profile','full','--component','externals')
+        self.apply('--profile', 'full')
+        self.cli('verify', '--profile', 'full')
         self.assertTrue((self.target/'.config/vim/my_configs.vim').is_file())
         self.assertTrue((self.target/'.config/zsh/completions/_chezmoi').is_file())
         self.assertTrue((self.target/'.oh-my-zsh/custom/plugins/test/plugin.zsh').is_file())
-        self.plan_apply('repeat.json','--profile','full','--component','externals')
+        self.apply('--profile', 'full')
 
     def test_ephemeral_fonts_and_unknown_os_are_guarded(self):
         template = self.repo/'home/.chezmoiexternal.toml.tmpl'
         for extra in ({'ephemeral':True}, {'chezmoi':{'os':'freebsd','arch':'amd64'}}):
-            output = self.chezmoi('full','externals','execute-template','--file',template,extra=extra).stdout
+            output = self.chezmoi('full', False, 'execute-template', '--file', template, extra=extra).stdout
             self.assertNotIn('.ttf', output)
 
     def test_init_blank_and_local_identity(self):
         path = self.repo/'home/.chezmoi.toml.tmpl'
-        output = self.chezmoi('core','config','execute-template','--init',
+        output = self.chezmoi('core', True, 'execute-template', '--init',
             '--promptBool','company=false,ephemeral=false,sudo=false',
             '--promptString','Git name (blank to configure locally)=',
             '--promptChoice','Configuration profile=core','--file',path).stdout
         self.assertIn('git_name = ""',output)
         self.assertNotIn('grok.phantom',output)
-        output = self.chezmoi('core','config','execute-template','--file',
+        output = self.chezmoi('core', True, 'execute-template', '--file',
             self.repo/'home/private_dot_config/git/config.tmpl',
             extra={'git_name':'Example User','email':'person@example.invalid'}).stdout
         self.assertIn('name = "Example User"',output)
         self.assertIn('email = "person@example.invalid"',output)
         self.assertNotIn('includeIf',output)
 
-    def test_gui_proxy_agent_uses_the_shared_proxy_ports(self):
+    def test_gui_proxy_agent_uses_the_shared_proxy_ports_and_quotes_ipv6(self):
         path = self.repo/'home/Library/private_LaunchAgents/local.dotfiles.gui-proxy.plist.tmpl'
-        out = self.chezmoi('core','config','execute-template','--file',path,
-            extra={'chezmoi':{'os':'darwin'},'proxy_host':'127.0.0.1','proxy_http_port':'6152','proxy_socks_port':'6153'}).stdout
+        out = self.chezmoi('core', True, 'execute-template', '--file', path,
+            extra={'chezmoi':{'os':'darwin'},'proxy_host':'[::1]','proxy_http_port':'6152','proxy_socks_port':'6153'}).stdout
         import plistlib
         data = plistlib.loads(out.encode())
         script = data['ProgramArguments'][2]
-        self.assertIn('launchctl setenv HTTPS_PROXY http://127.0.0.1:6152', script)
-        self.assertIn('launchctl setenv ALL_PROXY socks5://127.0.0.1:6153', script)
+        self.assertIn("launchctl setenv HTTPS_PROXY 'http://[::1]:6152'", script)
+        self.assertIn("launchctl setenv ALL_PROXY 'socks5://[::1]:6153'", script)
         self.assertEqual(data['Label'], 'local.dotfiles.gui-proxy')
 
-    def test_personal_signing_uses_the_1password_key(self):
+    def test_proxyon_ssh_exports_no_proxy(self):
+        out = self.chezmoi('core', True, 'execute-template', '--file',
+            self.repo/'home/private_dot_config/zsh/conf.d/40-proxy.zsh.tmpl',
+            extra={'proxy_host':'127.0.0.1','proxy_http_port':'18080','proxy_socks_port':'18081'}).stdout
+        script = self.root/'proxy.zsh'
+        script.write_text(out)
+        result = self.cmd(['zsh', '-f', '-c', f'source {script}; proxyon-ssh; print -r -- "$no_proxy|$NO_PROXY"']).stdout.strip()
+        self.assertIn('127.0.0.1', result)
+        left, right = result.split('|', 1)
+        self.assertEqual(left, right)
+
+    def test_personal_signing_uses_the_1password_key_or_inline_key(self):
         key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest lei-personal'
-        extra = {'personal_email':'me@example.invalid','personal_git_signing':True,'ssh_personal_pubkey':key,
-                 'chezmoi':{'os':'darwin'}}
+        extra = {'personal_email':'me@example.invalid','email':'work@example.invalid',
+                 'personal_git_signing':True,'ssh_personal_pubkey':key,
+                 'ssh_managed':True,'chezmoi':{'os':'darwin'}}
         git = self.repo/'home/private_dot_config/git'
-        conf = self.chezmoi('core','config','execute-template','--file',git/'personal.conf.tmpl',extra=extra).stdout
-        for line in ('signingkey = ~/.ssh/personal-1password.pub','format = ssh','gpgsign = true','op-ssh-sign'):
+        conf = self.chezmoi('core', True, 'execute-template', '--file', git/'personal.conf.tmpl', extra=extra).stdout
+        for line in ('signingkey = ~/.ssh/personal-1password.pub','format = ssh','gpgsign = true','op-ssh-sign',
+                     f'program = "{self.target}/bin/git-ssh-sign"'):
             self.assertIn(line, conf)
-        signers = self.chezmoi('core','config','execute-template','--file',git/'allowed_signers.tmpl',extra=extra).stdout
+        unmanaged = self.chezmoi('core', True, 'execute-template', '--file', git/'personal.conf.tmpl',
+                                 extra=dict(extra, ssh_managed=False)).stdout
+        self.assertIn('signingkey = "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest"', unmanaged)
+        signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl', extra=extra).stdout
         self.assertEqual(signers.strip(), 'me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest')
-        extra['ssh_personal_pubkey'] = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest'
-        signers = self.chezmoi('core','config','execute-template','--file',git/'allowed_signers.tmpl',extra=extra).stdout
-        self.assertEqual(signers.strip(), 'me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest')
-        extra['automation_signing_pubkey'] = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto mba-automation'
-        signers = self.chezmoi('core','config','execute-template','--file',git/'allowed_signers.tmpl',extra=extra).stdout
-        self.assertEqual(signers.splitlines()[1], 'me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto')
-        plain = self.chezmoi('core','config','execute-template','--file',git/'personal.conf.tmpl',
+        # Personal 1Password key is darwin-only.
+        linux_signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl',
+                                     extra=dict(extra, chezmoi={'os':'linux'})).stdout
+        self.assertEqual(linux_signers.strip(), '')
+        extra['automation_signing_pubkey'] = 'ssh-ed25519\tAAAAC3NzaC1lZDI1NTE5AAAAIauto mba-automation'
+        signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl', extra=extra).stdout
+        self.assertIn('me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto', signers)
+        self.assertIn('work@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto', signers)
+        plain = self.chezmoi('core', True, 'execute-template', '--file', git/'personal.conf.tmpl',
             extra={'personal_email':'me@example.invalid'}).stdout
         self.assertNotIn('gpgsign', plain)
 
     def test_ssh_is_opt_in_and_personal_hosts_need_a_document(self):
         def managed(extra):
-            out = self.chezmoi('core','config','managed','--include','files',extra=extra).stdout.split()
+            out = self.chezmoi('core', True, 'managed', '--include', 'files', extra=extra).stdout.split()
             return [name for name in out if name.startswith('.ssh')]
         self.assertEqual(managed({}), [])
         self.assertEqual(sorted(managed({'ssh_managed':True})), ['.ssh/config', '.ssh/controlmasters/.keep'])
@@ -590,20 +604,26 @@ class TemplateTests(Fixture):
 
     def test_personal_hosts_from_a_local_fleet_checkout(self):
         def managed(extra):
-            out = self.chezmoi('core','config','managed','--include','files',extra=extra).stdout.split()
+            out = self.chezmoi('core', True, 'managed', '--include', 'files', extra=extra).stdout.split()
             return '.ssh/config.d/personal.conf' in out
         fleet = self.root/'infra'
         (fleet/'scripts').mkdir(parents=True)
         (fleet/'fleet.json').write_text('{}')
-        (fleet/'scripts/fleet.py').write_text('import sys\nassert sys.argv[1:] == ["ssh"]\nprint("Host demo\\n    HostName 192.0.2.7")\n')
+        wrapper = fleet/'scripts/fleet'
+        wrapper.write_text('#!/bin/sh\n[ "$1" = "ssh" ] || exit 1\nprintf "Host demo\\n    HostName 192.0.2.7\\n"\n')
+        wrapper.chmod(0o755)
         data = {'ssh_managed': True, 'ssh_personal_fleet': str(fleet), 'ssh_personal_document': 'SSH hosts'}
         self.assertTrue(managed(data))
-        rendered = self.chezmoi('core','config','execute-template','--file',
+        rendered = self.chezmoi('core', True, 'execute-template', '--file',
             self.repo/'home/private_dot_ssh/private_config.d/private_personal.conf.tmpl', extra=data).stdout
         self.assertIn(f'from fleet.json in {fleet}', rendered)
         self.assertIn('Host demo\n    HostName 192.0.2.7', rendered)
         self.assertNotIn('1Password', rendered)
-        # Checkout missing (e.g. external disk unmounted): skip the file, never fall back to 1Password.
+        # Missing wrapper or fleet.json skips the file instead of falling back to 1Password.
+        wrapper.unlink()
+        self.assertFalse(managed(data))
+        wrapper.write_text('#!/bin/sh\nexit 0\n')
+        wrapper.chmod(0o755)
         (fleet/'fleet.json').unlink()
         self.assertFalse(managed(data))
 
@@ -615,13 +635,13 @@ class TemplateTests(Fixture):
                       '~/.ssh/config.d/temp.conf', '~/.ssh/config.d/*.local.conf']
         for platform in ('darwin', 'linux'):
             with self.subTest(platform=platform):
-                plain = self.chezmoi('core','config','execute-template','--file',path,
+                plain = self.chezmoi('core', True, 'execute-template', '--file', path,
                     extra={'ssh_managed':True,'chezmoi':{'os':platform}}).stdout
                 self.assertNotIn('IdentityAgent', plain)
                 includes = [line.split()[1] for line in plain.splitlines() if line.startswith('Include ')]
                 self.assertEqual(includes, categories)
         self.assertLess(plain.index('work.conf'), plain.index('Host *'))
-        with_agent = self.chezmoi('core','config','execute-template','--file',path,
+        with_agent = self.chezmoi('core', True, 'execute-template', '--file', path,
             extra={'ssh_managed':True,'ssh_1password_agent':True,'chezmoi':{'os':'darwin'}}).stdout
         self.assertNotIn("orbstack", with_agent)
         self.assertIn(agent, with_agent)
@@ -643,25 +663,26 @@ class TemplateTests(Fixture):
 
     def test_personal_email_applies_only_under_personal_directory(self):
         extra={'email':'work@example.invalid','personal_email':'me@example.invalid'}
-        config = self.chezmoi('core','config','execute-template','--file',
-            self.repo/'home/private_dot_config/git/config.tmpl',extra=extra).stdout
+        config = self.chezmoi('core', True, 'execute-template', '--file',
+            self.repo/'home/private_dot_config/git/config.tmpl', extra=extra).stdout
         self.assertIn('[includeIf "gitdir:~/workspace/personal/"]',config)
         self.assertIn('path = ~/.config/git/personal.conf',config)
-        personal = self.chezmoi('core','config','execute-template','--file',
-            self.repo/'home/private_dot_config/git/personal.conf.tmpl',extra=extra).stdout
+        personal = self.chezmoi('core', True, 'execute-template', '--file',
+            self.repo/'home/private_dot_config/git/personal.conf.tmpl', extra=extra).stdout
         self.assertIn('email = "me@example.invalid"',personal)
-        empty = self.chezmoi('core','config','execute-template','--file',
-            self.repo/'home/private_dot_config/git/personal.conf.tmpl',extra={'email':'work@example.invalid'}).stdout
+        empty = self.chezmoi('core', True, 'execute-template', '--file',
+            self.repo/'home/private_dot_config/git/personal.conf.tmpl', extra={'email':'work@example.invalid'}).stdout
         self.assertEqual(empty.strip(),'')
 
     def test_automation_git_global_overrides_personal_signing_last(self):
         path = self.repo/'home/private_dot_config/git/config.tmpl'
         extra = {'personal_email':'me@example.invalid'}
-        self.assertNotIn('automation-signing', self.chezmoi('core','config','execute-template','--file',path,
+        self.assertNotIn('automation-signing', self.chezmoi('core', True, 'execute-template', '--file', path,
             extra=extra).stdout)
-        config = self.chezmoi('core','config','execute-template','--file',path,
+        config = self.chezmoi('core', True, 'execute-template', '--file', path,
             extra=dict(extra, automation_git_global=True)).stdout
         self.assertLess(config.index('personal.conf'), config.index('automation-signing'))
+        self.assertIn(f'signingkey = "{self.target}/.ssh/automation-signing"', config)
         gitconfig = self.root/'automation.gitconfig'
         gitconfig.write_text(config)
         def get(key):

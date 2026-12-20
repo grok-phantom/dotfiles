@@ -16,38 +16,32 @@ Linux 部署使用 [Ubuntu 指南](linux.md)。本页的桌面、Keychain、Surg
    profile 默认 full；保留已有 core 选择时需明确检查。测试工具需要 Python 3.11+。
 3. 备份本机 chezmoi 配置和将要覆盖的目标，备份保存在仓库外、限制权限。先运行
    `./scripts/test all --report-dir /tmp/dotfiles-migration-tests`（目录须不存在）。
-4. 执行 `./scripts/dotfiles status` 和
-   `./scripts/dotfiles plan --plan /tmp/dotfiles-migration-plan.json`。
-   默认只预览 full 自有配置，不下载插件、不安装软件、不改系统偏好。
+4. 执行 `./scripts/dotfiles status` 和 `./scripts/dotfiles apply --dry-run --no-externals`。
+   加 `--no-externals` 只预览自有配置，不下载插件、不安装软件、不改系统偏好。
    若检测到目标本地改动，手工检查并协调；不要为了通过检查清空目标。
 5. 软件另行 `./scripts/software packages plan`，审查后显式 install。macOS 清单来自
    `home/.chezmoidata/packages.yaml`，运行时生成 Brewfile；没有独立的常驻 Brewfile。
-   既有 cask 列表保留为 desktop 组；company/personal 组初始为空，选择方法见下文。
    Miniforge 同样有独立 plan。系统偏好脚本只能在另行审查后手动执行。
-6. 软件基线准备好后，为 full 外部插件和配置重新计划：
-   `./scripts/dotfiles plan --component externals --plan /tmp/dotfiles-externals-plan.json`。
-   此步骤可下载锁定资源；exact 目录可能删除额外文件，必须阅读目标清单与本地 diff。
-   审查后以相同参数 `apply --plan ... --yes`，最后 `verify --component externals`。
+6. 软件基线准备好后，预览并应用完整配置和外部插件：
+   `./scripts/dotfiles apply --dry-run`，审查后 `./scripts/dotfiles apply`（会自动运行 `verify`）。
+   此步骤可下载锁定资源；exact 目录可能删除额外文件，必须阅读输出与 `diff`。
 7. 执行 `./scripts/test runtime --cache /path/to/reviewed-cache`，再核对终端、Git 身份和代理端口；外部资源、软件与本机服务分别验收。
    没有一键整机 bootstrap 或完整 doctor；测试只证明其记录的平台和选中范围。
 
-默认更改不安装任何东西。CLI 固定默认 full，直接 chezmoi 则尊重本机显式 profile。
+默认更改不安装任何东西。`scripts/dotfiles` 与直接 `chezmoi` 都尊重本机显式 `profile`。
 回退默认值应恢复本次修改的 source 文件；已应用目标需单独使用备份恢复。
-未提交的 source 改动会让更新 CLI 拒绝执行，先审查提交再生成实际 apply 计划。
 
 ## 软件选择与本机参数
 
-默认 full 的编辑基线包含 Vim、其 Python 运行时、fzf 和 Universal Ctags；
-Debian 系用 vim-nox 提供 Python 能力。Python/C++ 的 flake8、black、clang-format、
+默认 full 的编辑基线包含 Vim、fzf 和 Universal Ctags。
+Python/C++ 的 flake8、black、clang-format、
 clang-tidy 由项目环境提供，打开 Vim 前进入对应环境；`:ALEInfo` 可检查可用性。
 本仓库不会为所有项目全局安装这些语言工具。
 
-macOS 默认选 `desktop` 加本机角色组（company 或 personal）。desktop 使用当前托管
-cask 列表；两个角色组初始为空。tldr、Discord、qBittorrent 已从软件声明和生成计划
+macOS casks 统一列在 `packages.yaml`。tldr、Discord、qBittorrent 已从软件声明和生成计划
 移除，shell 不再加载 tldr 插件；现有安装保留，不执行卸载或 cleanup。可在本机 chezmoi
-`[data]` 显式设置 `package_cask_groups = ["desktop", "personal"]`，覆盖角色默认，
-并用 `package_cask_exclude = ["example-app"]` 排除个别条目；`package_cask_groups = []` 表示不选择任何
-cask（`package_cask_exclude = []` 则不排除条目）。这些选择只影响以后计划/安装/升级，永远不执行卸载。company 标志不是公司批准清单。
+`[data]` 用 `package_cask_exclude = ["example-app"]` 排除个别条目
+（`package_cask_exclude = []` 则不排除条目）。这些选择只影响以后计划/安装/升级，永远不执行卸载。company 标志不是公司批准清单。
 
 重新 init 会保留已有身份/profile、代理地址/端口、hostname、显式关闭的 Homebrew
 以及上述软件选择；ephemeral 守卫仍禁止 Homebrew；已有用户可写的安装可显式启用，不要求 sudo。先备份本机配置再初始化。

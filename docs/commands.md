@@ -5,36 +5,36 @@
 
 ## 配置更新
 
-需要 Python 3.9+、Git 和 chezmoi。所有阶段使用已提交的 source；普通未跟踪、
-staged 或 unstaged 改动会阻止执行。先保存本地更改，再生成计划。
+需要 Python 3.9+、Git 和 chezmoi。`scripts/dotfiles` 是对原生 `chezmoi` 的薄封装，
+默认与直接运行 `chezmoi` 行为一致（尊重本机 `data.profile`，在 `full` 下管理锁定外部资源）。
 
 | 命令 | 行为 |
 | --- | --- |
-| `./scripts/dotfiles` / `status` | 检查 source、平台和目标漂移 |
-| `./scripts/dotfiles fetch` | 从 origin/main fetch，不合并、不应用 |
-| `./scripts/dotfiles plan --ref FETCH_HEAD --plan /tmp/dotfiles-plan-01.json` | 为候选提交生成计划；已有计划文件不会覆盖 |
-| `./scripts/dotfiles apply --plan /tmp/dotfiles-plan-01.json --yes` | 核验计划、fast-forward、从已验证快照 apply 后 verify |
-| `./scripts/dotfiles verify` | 检查当前提交的选中目标 |
+| `./scripts/dotfiles` / `status` | 运行 `chezmoi status --exclude=scripts`，脏工作区也可只读查看 |
+| `./scripts/dotfiles diff` | 运行 `chezmoi diff --exclude=scripts`，可能含本机私有值 |
+| `./scripts/dotfiles fetch` | 要求 clean source，从 origin/main fetch，不合并、不应用 |
+| `./scripts/dotfiles apply [--dry-run] [--pull]` | `--dry-run`/`-n` 仅预览；`--pull` 先要求 clean source 并 fast-forward `FETCH_HEAD`；实际写入后运行 `verify` |
+| `./scripts/dotfiles verify` | 运行 `chezmoi verify --exclude=scripts` |
 
 | 参数 | 默认 / 用途 |
 | --- | --- |
-| `--profile core\|full` | full；选择配置范围 |
-| `--component config\|externals` | config；externals 包含 full 配置和锁定外部资源 |
+| `--profile core\|full` | 默认不覆盖，沿用本机 `chezmoi.toml` |
+| `--no-externals` | 跳过 `.chezmoiexternal.toml.tmpl` 并传 `--refresh-externals=never`（离线/仅自有配置） |
+| `-n` / `--dry-run` | 仅 apply 预览，不写入目标 |
+| `--pull` | apply 前先 `git merge --ff-only FETCH_HEAD` |
 | `--remote` / `--branch` | origin / main；选择 fetch 来源 |
-| `--ref` | HEAD；plan 的候选提交，不是 apply 时重新取分支头 |
 | `--repo` / `--target` | 当前脚本所在仓库 / 当前用户 home |
 | `--config` | `$XDG_CONFIG_HOME/chezmoi/chezmoi.toml`，XDG 未设置时在 `~/.config/` |
 | `--state` / `--cache` | 可选的隔离 chezmoi 状态文件与缓存目录 |
-| `--diff` | plan 显示完整渲染 diff，可能含本机私有值 |
 | `--diagnostic-dir` | 仓库外尚不存在的私有诊断目录 |
 
-plan/apply 保持相同的 profile、component、repo、target、config 和 state 参数，
-目标或配置变化后重新 plan。实际写入步骤、外部 exact 目录和回退方法见
-[README](../README.md#升级锁与回退)。不会执行 `.chezmoiscripts`。
+`Makefile` 也提供 `make status`、`make diff`、`make apply`、`make verify` 和 `make test`。
+回退方法见 [README](../README.md#升级锁与回退)。不会执行 `.chezmoiscripts`。
 
 ## 软件维护
 
-软件入口只接受 full，默认动作是 plan，要求 clean source。
+packages 和 Miniforge 只接受 full；`skills` 可在 `core` 和 `full` 下运行。
+`plan`、`verify`、`audit` 允许在脏工作区只读执行；`install`、`upgrade`、`apply` 要求 clean source。
 package 操作针对真实主机，`--target` 不是包管理器沙箱。
 
 | 命令 | 行为 |
@@ -52,7 +52,7 @@ package 操作针对真实主机，`--target` 不是包管理器沙箱。
 | `./scripts/software skills plan` | 按 `skills.yaml` 列出要清理和安装的 skill，不改动 |
 | `./scripts/software skills install --yes` | 清理 retired/codex_only（移进备份目录），用官方安装器装齐上游 skill 并校验 |
 | `./scripts/software skills upgrade --yes` | 用官方安装器更新上游 skill |
-| `./scripts/software skills verify` / `audit` | 校验是否符合清单；audit 另列清单外和描述相近的 skill，见 [Agent skills](agent-skills.md) |
+| `./scripts/software skills verify` / `audit` | 校验是否符合清单；audit 另列清单外的 skill，见 [Agent skills](agent-skills.md) |
 
 `--manager` 默认 brew；需要终端密码交互的 Homebrew cask 或 apt 操作可加 `--interactive`。
 软件入口也支持 `--repo`、`--target`、`--config`、`--profile` 和 `--diagnostic-dir`；
@@ -94,7 +94,7 @@ Conda、OMZ 和 Powerlevel10k 只在 full 初始化；其余工具按是否已�
 | `proxy-check [url]` | 用 curl 比较直连和代理访问，默认访问 GitHub API，退出码取代理检查结果 |
 
 `SSH_PROXY_REMOTE_HTTP_PORT` / `SSH_PROXY_REMOTE_SOCKS_PORT` 默认 7890 / 7891，
-建立隧道和远端启用时应保持一致。`proxyon-ssh` 不写 NO_PROXY。
+建立隧道和远端启用时应保持一致。`proxyon-ssh` 同时设置 `no_proxy` / `NO_PROXY`。
 Zsh 中的 brew/chezmoi 包装默认直连，`DOTFILES_PROXY_MODE=on` 切到代理；
 Python 更新入口使用进程环境，不经过这些 shell 函数。
 

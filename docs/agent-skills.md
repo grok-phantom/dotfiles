@@ -14,7 +14,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 | `local` | [`home/dot_agents/skills/`](../home/dot_agents/skills)，随 chezmoi apply 同步 | 改仓库 |
 | `upstream` | 官方安装器 `npx skills`，记录在 `~/.agents/.skill-lock.json` | `skills upgrade` |
 | `external` | Orca、Codex `skill-installer` 等工具自带 | 各自的工具 |
-| `kept` | 手动装、找不到上游的，以及不宜进公开仓库的个人 skill；只在原机器上，不同步 | 手动 |
+| `kept` | 手动装、找不到上游的，以及不宜进公开仓库的个人 skill；公开清单留空，本机写进 `data.skills_kept` | 手动 |
 | `codex_only` | 只给 Codex；Claude Code 自带同类 skill，所以不链接进 `~/.claude/skills`。可以同时是 `local`（如 code-simplify） | 随来源 |
 | `retired` | 已弃用；`skills install` 把残留移进备份目录 | — |
 
@@ -28,20 +28,17 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 ./scripts/software skills install --yes   # 清理 retired/codex_only，装齐 upstream，再校验
 ./scripts/software skills upgrade --yes   # 用官方安装器更新所有 upstream skill
 ./scripts/software skills verify          # 有缺失、残留或断链时返回非零
-./scripts/software skills audit           # verify 的内容，加上清单外的 skill 和描述相近的 skill
+./scripts/software skills audit           # verify 的内容，加上清单外的 skill
 ```
 
 `install` 不直接删除任何目录：retired 的副本、以及会挡住上游安装的旧副本（例如原先由仓库管理的版本），
-都移到 `~/.local/state/dotfiles/skills-backup/<时间>/`；软链接直接解除。安装器版本固定在清单的
+都移到 `~/.local/state/dotfiles/skills-backup/<时间-随机后缀>/`；软链接直接解除。安装器版本固定在清单的
 `cli` 字段，升级它也走普通的代码审查。
 
-`audit` 的三类输出：
+`audit` 的两类输出：
 
 - **问题**（同 verify）：清单要求的 skill 缺失或没链接给 Claude、retired 仍在、codex_only 被链接给 Claude、断开的软链接。
-- **unmanaged**：装了但清单里没有的 skill，通常是手动装的或旧同步留下的。要么写进清单，要么加进 `retired`。
-- **similar**：描述最相近的几对 skill（TF-IDF 余弦，阈值 0.25），只是提示，需要人判断是否定位重复。
-  同一上游家族（`lark-*`、`asc-*` 等）内部不比较。Claude Code 和 Codex 的内置 skill 不是文件，比不到，
-  评审时另外对照它们自带的 `simplify`、`code-review` 等。
+- **unmanaged**：装了但清单和本机 `skills_kept` 都没有的 skill，通常是手动装的或旧同步留下的。要么写进清单/`skills_kept`，要么加进 `retired`。
 
 ## 仓库里的 skill
 
@@ -68,7 +65,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 ## 不在这里管理
 
 - Claude.ai 账号同步的 skill（在 `~/.claude/skills/synced/`）。
-- 带个人路径或工作内容的 skill：留在本机，名字写进清单的 `kept`，内容不进仓库。
+- 带个人路径或工作内容的 skill：留在本机，名字写进本机 `~/.config/chezmoi/chezmoi.toml` 的 `data.skills_kept`，内容和名字都不进公开仓库。
 
 ## Matt Pocock 插件（Codex）
 

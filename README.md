@@ -30,7 +30,7 @@ macOS 键盘和手动系统偏好。软件安装与配置应用各有独立入�
 
 ## 更新入口
 
-需要 Python 3.9+、Git、chezmoi（本次验证版本 v2.74.2）。默认只检查：
+需要 Python 3.9+、Git、chezmoi（本次验证版本 v2.75.0）。默认只检查：
 
 ```sh
 cd ~/.local/share/chezmoi
@@ -38,41 +38,27 @@ cd ~/.local/share/chezmoi
 ./scripts/dotfiles fetch
 git diff --stat HEAD..FETCH_HEAD
 git diff HEAD..FETCH_HEAD
-./scripts/dotfiles plan --ref FETCH_HEAD --plan /tmp/dotfiles-plan.json
-# 阅读变更后，使用同样的 profile/component/config/target/state 参数：
-./scripts/dotfiles apply --plan /tmp/dotfiles-plan.json --yes
+./scripts/dotfiles apply --dry-run
+./scripts/dotfiles apply --pull
 ./scripts/dotfiles verify
 ```
 
-计划文件必须放在仓库外，权限为 0600，已有文件不会覆盖。使用新的文件名生成新计划。
-`plan --diff` 可显示渲染后的完整 diff，可能包含本机私有配置，请只在本机查看。
-默认只显示目标路径；计划只保存提交、选项和哈希，不保存渲染后的配置内容。
-
 | 阶段 | 实际行为 |
 | --- | --- |
-| `status`（默认） | 检查平台、Git source 状态和选中目标的 chezmoi 状态，不升级软件 |
-| `fetch` | 检查后只 `git fetch` 指定 remote/branch，更新 Git 元数据，不 merge、不 apply |
-| `plan` | 将指定提交导出到临时 source，渲染并预览；检查权限，绑定 source/target/config/平台/渲染结果 |
-| `apply --yes` | 重做检查，拒绝过期计划，只允许 fast-forward，再使用这次验证保留的提交快照 apply 和 verify |
-| `verify` | 从当前 HEAD 的提交快照检查选中目标；不是安装器或整机测试 |
-
-source 有 staged、unstaged 或 untracked 改动会停止；没有 autostash、rebase、reset 或 clean。
-目标有上次 apply 后的本地修改也会停止。先手工检查 `chezmoi status`、`chezmoi diff`，
-用 `chezmoi merge` / `chezmoi add` 等保存需要的更改，再提交和重新规划；不要为了通过检查丢弃改动。
-分支分叉、回退提交或 detached HEAD 不由入口自动处理。
-
-配置入口的 status、plan、apply 和 verify 都只读取已提交的 source 快照。
-Git 忽略且未提交的文件不参与渲染或写入，现有的对应用户目标也不会因此被接管。
-匹配 ignore 规则但已明确提交的文件仍属于计划。普通未跟踪、staged、unstaged 改动继续使入口停止。
-apply 在重新核验计划后保留同一临时快照直到写入和验证完成，并检查 source HEAD 未发生意外变化；
-成功或失败后都会清理临时导出。直接运行 chezmoi 的 source 规则不受此入口约束。
+| `status`（默认） | 直接调用 `chezmoi status --exclude=scripts`，支持脏工作区查看 |
+| `diff` | 直接调用 `chezmoi diff --exclude=scripts`，可能含本机私有配置，只在本机查看 |
+| `fetch` | 要求 clean source，执行 `git fetch` 指定 remote/branch，不 merge、不 apply |
+| `apply` | 可选 `--dry-run` / `-n` 预览，或 `--pull` 先要求 clean source 并 `git merge --ff-only FETCH_HEAD`，再执行 `chezmoi apply --exclude=scripts` 和 `verify` |
+| `verify` | 调用 `chezmoi verify --exclude=scripts` 检查选中目标 |
 
 配置更新不执行 `.chezmoiscripts`，也不调用包管理器安装/升级。
+默认与原生 `chezmoi` 行为一致：尊重本机 `data.profile`（未设置回落为 `full`），并在 `full` 下管理锁定的 `.chezmoiexternal.toml`；
+加 `--no-externals` 可跳过外部资源（离线/仅更新自有配置），加 `--profile core|full` 可临时覆盖。
+也可使用 `make status`、`make diff`、`make apply`、`make verify`。
 fetch 禁止交互认证，SSH 连接等待上限 15 秒，整体等待上限 120 秒；需要事先配置可用的凭据/agent。
 `--config PATH` 默认指向 `$XDG_CONFIG_HOME/chezmoi/chezmoi.toml`（未设置时为 `~/.config/chezmoi/chezmoi.toml`）；
-非 TOML、非标准路径必须显式指定。隔离验证可同时设置 `--repo`、`--target`、`--state`、`--cache`。
-读取本地配置及执行模板仍需信任所选 source：模板中的 `output` 等函数本来就能执行命令，
-本入口不是运行不可信 dotfiles 的沙箱。不要在另一个更新进程或编辑器同时修改目标时 apply。
+隔离验证可同时设置 `--repo`、`--target`、`--state`、`--cache`。
+读取本地配置及执行模板仍需信任所选 source；不要在另一个更新进程或编辑器同时修改目标时 apply。
 
 错误会显示失败阶段。默认不记录命令输出；需要排查时显式传 `--diagnostic-dir /path/to/new-dir`。
 目录须新建且位于仓库外，权限 0700，日志 0600。配置/Git 命令只记录阶段、退出码与耗时，
@@ -84,37 +70,35 @@ fetch 禁止交互认证，SSH 连接等待上限 15 秒，整体等待上限 12
 | 选择 | 范围 |
 | --- | --- |
 | `core`（显式选择） | Git、基础 Zsh 配置、开发小工具、pip/uv 配置；不管理 OMZ/Vim/Tmux/Yazi/字体/桌面配置，不初始化 Conda |
-| `full`（CLI 和新初始化默认） | 保留原来的软件与完整用户环境选择；配置里启用 OMZ、Vim、Tmux、Yazi、终端和 Conda 初始化 |
-| `--component config`（默认） | 所选 profile 的仓库自有文件；不下载/更新外部资源，不运行安装脚本 |
-| `--profile full --component externals` | 完整配置及锁定的外部资源一起预览/应用；首次预览可能下载到 chezmoi cache 并校验 SHA-256 |
+| `full`（新初始化默认） | 保留原来的软件与完整用户环境选择；配置里启用 OMZ、Vim、Tmux、Yazi、终端、Conda 初始化及锁定外部资源 |
+| `--no-externals` | 跳过 `.chezmoiexternal.toml.tmpl`（离线或仅更新自有配置） |
 
-CLI 的 profile 默认固定为 full；精简环境请显式使用 `--profile core`。
-直接使用 chezmoi 时由本机 `data.profile` 决定，未设置回落为 full；已有显式 core 不会被初始化覆盖。
+`scripts/dotfiles` 与原生 `chezmoi` 都尊重本机 `data.profile`（未设置回落为 `full`）；传 `--profile core|full` 可临时覆盖。
 full 只选择功能，不复制身份、SSH 密钥、公司连接或其他机器的本地数据。
 从 full 切回 core 会忽略对应目标，不卸载已有工具、不删除之前已生成的文件。
-这只是两个固定 profile，没有任意组合的组件框架或主机调度。迁移步骤见 [多 Mac 迁移](docs/multi-mac.md)。
+迁移步骤见 [多 Mac 迁移](docs/multi-mac.md)。
 
-外部资源更新示例：
+仅更新自有配置（跳过外部资源）或应用完整配置：
 
 ```sh
-./scripts/dotfiles plan --profile full --component externals --plan /tmp/externals-plan.json
-./scripts/dotfiles apply --profile full --component externals --plan /tmp/externals-plan.json --yes
-./scripts/dotfiles verify --profile full --component externals
+./scripts/dotfiles apply --no-externals
+./scripts/dotfiles apply --dry-run
+./scripts/dotfiles apply
+./scripts/dotfiles verify
 ```
 
-此组件包括外部目录的 `exact` 管理：归档之外的额外文件可能被删除，必须检查计划。
-自有 Vim 配置与 Zsh completion 移到 `~/.config/vim/`、`~/.config/zsh/completions/`，
-不再与 exact 外部目录重叠，因此 config-only 不会清除外部内容。
-Jedi 的 Jedi/Parso 子模块及 Jedi 的 typeshed、django-stubs 递归依赖，分别固定到父项目所引用的 commit；Yazi smart-enter 与 md-glow 由锁定归档提供。
-ALE 从同一锁定 amix 归档单独提取到 `.vim/bundle/ale`，避免依赖旧机自管目录。
+外部目录采用 `exact` 管理：归档之外的额外文件可能被删除，首次或升级锁后先用 `--dry-run` 预览。
+自有 Vim 配置与 Zsh completion 位于 `~/.config/vim/`、`~/.config/zsh/completions/`，
+不与 exact 外部目录重叠。Yazi 的 smart-enter 与 md-glow 由锁定归档提供，模板只在插件已安装或本次管理 externals 时启用对应条目。
+ALE 从同一锁定 amix 归档单独提取到 `.vim/bundle/ale`。
 Vim 的 `.vimrc` 和 Tmux 的 `.tmux.conf` 现在是可 diff 的目标；不再运行上游安装器或 `ln -sf`。
-`~/.tmux.conf.local` 由仓库托管，加载上游模板后追加本地覆盖。full 配置建议先应用 externals，避免缺少插件或产生临时悬空链接。
+`~/.tmux.conf.local` 由仓库托管，加载上游模板后追加本地覆盖。
 
 ## 软件安装和升级：单独执行
 
-软件命令也默认只 plan，要求 clean source；profile 默认 full，从原 `packages.yaml` 读取同一份清单。
-软件入口只接受 full；`--profile core` 会拒绝安装、升级和软件检查。
-它不更新 dotfiles Git 分支，也不会接着应用配置。
+软件命令默认只 plan；`plan`/`verify`/`audit` 允许在脏工作区只读执行，`install`/`upgrade`/`apply` 要求 clean source。
+packages 和 Miniforge 只接受 full；`skills` 可在 `core` 与 `full` 下运行。
+包清单来自 `packages.yaml`，不更新 dotfiles Git 分支，也不会接着应用配置。
 包管理器操作针对当前主机，不是 `--target` 下的沙箱；软件入口对 package 组件拒绝其他 target。
 
 ```sh
@@ -134,7 +118,7 @@ install 使用 `bundle --no-upgrade` 并关闭自动 update/cleanup；upgrade �
 包清单不是版本锁，也不能保证重建完全相同的系统；Brew plan 只列清单与操作类型。
 默认运行不连接终端、不回显工具输出；需要管理员密码的 cask 会因此失败，此时加 `--interactive`
 让 Homebrew install/upgrade 直接使用当前终端（输出显示在终端，不记录到 diagnostics）。
-macOS 现有 casks 保留为 desktop 组，角色附加组默认空；本机可显式选择组或排除条目，
+macOS casks 统一列在 `packages.yaml`，本机可用 `package_cask_exclude` 排除个别条目，
 不会卸载现有应用。编辑器依赖与软件选择方法见 [多 Mac 迁移](docs/multi-mac.md)。
 apt plan 使用当前本地索引做安装模拟，执行阶段才更新索引；需要本机 `data.sudo=true` 和可用的
 非交互 `sudo -n`，或显式传 `--interactive` 在当前终端输入密码。apt 升级仅针对清单中的已安装包，不执行全系统 upgrade/full-upgrade。

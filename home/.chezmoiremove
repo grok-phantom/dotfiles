@@ -17,3 +17,5 @@ bin/tmux-agent-notify
 bin/lark-mcp
 bin/lark-token
 bin/lark-project-mcp
+# Removed from external-lock.json (2026-12): drop jedi-vim and its nested submodules.
+.vim/bundle/jedi-vim

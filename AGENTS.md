@@ -25,17 +25,16 @@ source tree，而不是通用软件项目。
 - `home/.chezmoiexternal.toml.tmpl` 声明外部获取的 archives、repositories、
   fonts 和 plugins。
 - `home/.chezmoiignore.tmpl` 控制不同平台、profile 和本机开关下哪些目标被忽略；
-  按机器开启的功能（SSH、Claude、Codex）都在这里守卫。
+  按机器开启的功能（SSH、Claude）都在这里守卫。
 - `home/.chezmoitemplates/` 放多个目标共用的模板（代理地址等）。
-- `scripts/dotfiles` 管理配置更新；`scripts/software` 管理软件包和 Miniforge。
+- `scripts/dotfiles` 是调用原生 `chezmoi` 的薄封装；`scripts/software` 管理软件包、Miniforge 和 skills。
   共用实现放在 `scripts/dotfiles_lib/`；`scripts/check-linux` 只读检查 Ubuntu 部署前置条件。
 - `scripts/manual/` 保存单独审查执行的系统偏好；不恢复自动安装脚本。
-- `home/dot_zshrc.tmpl`、`home/dot_zprofile.tmpl` 和
+- `home/dot_zshrc.tmpl`、`home/dot_zprofile` 和
   `home/private_dot_config/zsh/conf.d/` 定义交互式 shell 行为。
 - `home/private_dot_config/` 映射到 `~/.config/` 下的 private files。
-- `home/bin/` 映射到 `~/bin`：  SSH 临时主机、workspace、agent 通知和检查脚本。
-- `home/private_dot_claude/`、`home/dot_codex/` 是 Claude Code / Codex 的
-  `modify_` 模板，只合并本仓库自有的键和 hooks。
+- `home/bin/` 映射到 `~/bin`：SSH 临时主机、workspace、代理与检查脚本。
+- `home/private_dot_claude/` 是 Claude Code 的 `modify_` 模板，只合并代理与 `automation_git` 环境变量。
 - `home/dot_agents/skills/` 是两者共用的 skill 正本，`home/private_dot_claude/skills/`
   是指向它的软链接，Codex 插件源在 `home/dot_agents/skill-sources/`，见 `docs/agent-skills.md`。
   只放自写或本地改过、可公开再分发、不含个人路径的 skill；与上游一致的用官方安装器。

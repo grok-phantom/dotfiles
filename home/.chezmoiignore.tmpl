@@ -39,8 +39,8 @@ workspace
 {{-   $claudeProxy = and (eq .chezmoi.os "darwin") (not (get . "ephemeral")) }}
 {{- end }}
 {{ if not $claudeProxy }}
-{{- /* Set at all (true or false), so switching one off still removes its entries. */}}
-{{   if not (or (hasKey . "automation_git") (hasKey . "roost_hooks") (hasKey . "tmux_agent_notify")) }}
+{{- /* Set at all (true or false), so switching automation_git off still removes its entries. */}}
+{{   if not (hasKey . "automation_git") }}
 .claude/settings.json
 {{   end }}
 Library/LaunchAgents/local.dotfiles.gui-proxy.plist
@@ -71,7 +71,7 @@ Library/**
 {{- /* SSH is opt-in per machine (data.ssh_managed); personal hosts render from the infra checkout's
        fleet.json (skipped while it is missing, e.g. its disk is unmounted) or from 1Password. */}}
 {{- $fleet := get . "ssh_personal_fleet" | default "" }}
-{{- $fleetReady := and $fleet (stat (joinPath $fleet "fleet.json")) }}
+{{- $fleetReady := and $fleet (stat (joinPath $fleet "fleet.json")) (stat (joinPath $fleet "scripts/fleet")) }}
 {{ if not (get . "ssh_managed") }}
 .ssh/**
 {{ else }}
@@ -81,9 +81,4 @@ Library/**
 {{   if not (get . "ssh_personal_pubkey") }}
 .ssh/personal-1password.pub
 {{   end }}
-{{ end }}
-
-{{/* Either legacy roost_hooks value enables cleanup; absent means Codex is unmanaged. */}}
-{{ if not (hasKey . "roost_hooks") }}
-.codex
 {{ end }}

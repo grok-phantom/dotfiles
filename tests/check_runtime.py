@@ -33,8 +33,6 @@ def check(home, environment):
     ctags = call(['ctags', '--version'], check=False)
     if ctags.returncode or 'Universal Ctags' not in ctags.stdout:
         raise Blocked('Universal Ctags is required (system BSD ctags is insufficient)')
-    if '+python3' not in call(['vim', '--version']).stdout:
-        raise Blocked('Vim requires Python 3 support')
     version = re.match(r'(\d+)\.(\d+)\.(\d+)', call(['fzf', '--version']).stdout)
     if not version or tuple(map(int, version.groups())) < (0, 54, 0):
         raise Blocked('fzf.vim requires fzf >= 0.54.0')
@@ -56,7 +54,7 @@ def check(home, environment):
         raise RuntimeError(str(error)+'\n'+details) from error
     if result_file.read_text().strip() != 'PASS':
         raise RuntimeError('Vim runtime assertions did not complete')
-    print('PASS: Vim +python3, Jedi completion/signatures/goto, fzf runtime, Tagbar and ALE')
+    print('PASS: Vim runtime (Tagbar, ALE, fzf)')
     tmux_smoke(home, env, call)
 
 

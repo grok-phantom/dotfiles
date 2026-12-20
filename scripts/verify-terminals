@@ -5,7 +5,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 python3 - "$root" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-p = json.loads((root / 'home/Library/private_Application Support/iTerm2/DynamicProfiles/Profiles.json.tmpl').read_text())['Profiles']
+p = json.loads((root / 'home/Library/private_Application Support/iTerm2/DynamicProfiles/Profiles.json').read_text())['Profiles']
 assert len(p) == 1 and p[0]['Name'] and p[0]['Guid']
 assert p[0]['Guid'] != '61E79BDE-E080-48AE-852D-F8637450C29B', 'GUID collides with the original regular profile'
 assert 'Command' not in p[0] and 'Working Directory' not in p[0]

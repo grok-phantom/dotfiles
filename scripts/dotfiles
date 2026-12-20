@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Explicit dotfiles updates. Python 3.9+, Git and chezmoi are required."""
+"""Thin native-chezmoi wrapper for dotfiles updates (Python 3.9+, Git, chezmoi)."""
 import argparse
-from contextlib import contextmanager
-import hashlib
-import io
 import json
 import os
 from pathlib import Path
-import stat
 import sys
-import tarfile
-import tempfile
-
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,11 +12,7 @@ from dotfiles_lib import common
 from dotfiles_lib.common import Stop, run, host, diagnostic_session
 
 
-def digest(value):
-    return hashlib.sha256(value).hexdigest()
-
-
-class Updates:
+class Dotfiles:
     def __init__(self, args):
         self.args = args
         self.repo = args.repo.resolve()
@@ -33,7 +22,7 @@ class Updates:
         if not (self.repo / '.chezmoiroot').is_file() or (self.repo / '.chezmoiroot').read_text().strip() != 'home':
             raise Stop('Expected a dotfiles repository with .chezmoiroot=home')
         if not self.target.is_dir() or not self.config.is_file():
-            raise Stop('Target directory and explicit local chezmoi config must already exist; see README setup')
+            raise Stop('Target directory and local chezmoi config must already exist; see README setup')
         if self.git('rev-parse', '--show-toplevel').decode().strip() != str(self.repo):
             raise Stop('--repo must name the working-tree root')
 
@@ -46,157 +35,78 @@ class Updates:
             raise Stop('Dirty source: commit or manually save/reconcile changes first; no autostash is performed')
         self.git('symbolic-ref', '--quiet', 'HEAD')
 
-    def cm(self, source, command, *args):
-        overrides = json.dumps({'profile': self.args.profile, 'update_component': self.args.component})
-        cmd = ['chezmoi', '--source', source, '--destination', self.target, '--config', self.config,
-               '--override-data', overrides, '--no-tty', '--no-pager', '--color=false',
-               '--use-builtin-diff', '--refresh-externals=never']
+    def cm(self, command, *args):
+        cmd = ['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
+               '--no-tty', '--no-pager', '--color=false', '--use-builtin-diff']
+        overrides = {}
+        if self.args.profile:
+            overrides['profile'] = self.args.profile
+        if self.args.no_externals:
+            overrides['skip_externals'] = True
+            cmd.append('--refresh-externals=never')
+        if overrides:
+            cmd += ['--override-data', json.dumps(overrides)]
         if self.args.state:
             cmd += ['--persistent-state', self.args.state.resolve()]
         if self.args.cache:
             cmd += ['--cache', self.args.cache.resolve()]
-        excluded = 'scripts' if self.args.component == 'externals' else 'scripts,externals'
-        return run(cmd + [command, '--exclude=' + excluded, *args], stage='configuration '+command)
+        return run(cmd + [command, '--exclude=scripts', *args], stage='configuration ' + command)
 
-    @contextmanager
-    def exported_source(self, commit):
-        with tempfile.TemporaryDirectory(prefix='dotfiles-source-') as directory:
-            archive = self.git('archive', '--format=tar', commit)
-            with tarfile.open(fileobj=io.BytesIO(archive)) as source:
-                for member in source.getmembers():
-                    if member.issym() or member.islnk() or member.name.startswith('/') or '..' in Path(member.name).parts:
-                        raise Stop('Unsafe source archive entry')
-                source.extractall(directory)
-            yield Path(directory)
 
-    def drift(self):
-        commit = self.git('rev-parse', 'HEAD').decode().strip()
-        with self.exported_source(commit) as source:
-            status = self.cm(source, 'status').decode()
-            shared = self.co_owned(source)
-        # modify_ targets are rewritten by their apps and merged from current contents on apply.
-        if any(line and line[0] != ' ' and line[3:] not in shared for line in status.splitlines()):
-            raise Stop('Target has local changes since the last apply; inspect chezmoi status/diff and reconcile manually')
-        return status
-
-    def co_owned(self, source):
-        managed = json.loads(self.cm(source, 'managed', '--path-style=all', '--format=json'))
-        return {name for name, entry in managed.items()
-                if Path(entry['sourceRelative']).name.startswith('modify_')}
-
-    def verify(self):
-        commit = self.git('rev-parse', 'HEAD').decode().strip()
-        with self.exported_source(commit) as source:
-            self.cm(source, 'verify')
-
-    def permissions(self, names):
+def dispatch(args):
+    dotfiles = Dotfiles(args)
+    if args.command == 'status':
+        output = dotfiles.cm('status').decode()
+        print(output or 'No target changes.', end='' if output else '\n')
+    elif args.command == 'diff':
+        sys.stdout.flush()
+        sys.stdout.buffer.write(dotfiles.cm('diff'))
+    elif args.command == 'fetch':
+        dotfiles.clean()
+        if args.remote.startswith('-') or args.branch.startswith('-'):
+            raise Stop('Invalid remote/branch')
+        dotfiles.git('check-ref-format', 'refs/heads/' + args.branch)
+        env = dict(os.environ, GIT_TERMINAL_PROMPT='0',
+                   GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=15')
+        dotfiles.git('-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=30', 'fetch',
+                     '--no-tags', '--no-recurse-submodules', args.remote, 'refs/heads/' + args.branch,
+                     env=env, timeout=120)
+        print('Fetched only; review with git diff HEAD..FETCH_HEAD, then apply --pull.')
+    elif args.command == 'apply':
         if os.geteuid() == 0:
             raise Stop('Run user-environment updates as the target user, without sudo')
-        for name in names:
-            path = self.target / name
-            while not path.exists():
-                path = path.parent
-            if not os.access(path, os.W_OK):
-                raise Stop('A selected target is not writable; fix ownership manually, do not run this tool with sudo')
-
-    def snapshot(self, contents, status):
-        names = set(contents)
-        names.update(line[3:] for line in status.splitlines() if len(line) > 3)
-        entries = []
-        for name in sorted(names):
-            path = self.target / name
-            if Path(name).is_absolute() or '..' in Path(name).parts:
-                raise Stop('Invalid target path')
-            try:
-                mode = path.lstat().st_mode
-                if stat.S_ISLNK(mode):
-                    value = os.readlink(path)
-                elif stat.S_ISREG(mode):
-                    value = digest(path.read_bytes())
-                elif stat.S_ISDIR(mode):
-                    value = 'directory'
-                else:
-                    raise Stop('Unsupported special target file')
-                entries.append([name, mode, value])
-            except FileNotFoundError:
-                entries.append([name, 'missing'])
-        return digest(json.dumps(entries, sort_keys=True).encode())
-
-    def plan(self, ref, show=False):
-        with self._planned_source(ref, show) as (plan, _):
-            return plan
-
-    @contextmanager
-    def _planned_source(self, ref, show=False):
-        self.clean()
-        self.drift()
-        base = self.git('rev-parse', 'HEAD').decode().strip()
-        candidate = self.git('rev-parse', '--verify', ref + '^{commit}').decode().strip()
-        self.git('merge-base', '--is-ancestor', base, candidate)
-        with self.exported_source(candidate) as directory:
-            # The version being previewed is trusted code; templates may execute commands.
-            rendered = self.cm(directory, 'dump', '--format=json')
-            contents = json.loads(rendered)
-            status = self.cm(directory, 'status').decode()
-            diff = self.cm(directory, 'diff')
-            self.permissions(contents)
-            plan = dict(version=1, repo=str(self.repo), target=str(self.target),
-                        config=str(self.config), config_hash=digest(self.config.read_bytes()),
-                        state=str(self.args.state.resolve()) if self.args.state else None,
-                        base=base, candidate=candidate, platform=self.platform,
-                        profile=self.args.profile, component=self.args.component,
-                        rendered_hash=digest(rendered), diff_hash=digest(diff),
-                        target_hash=self.snapshot(contents, status))
-            if show:
-                print(f"{base[:12]} -> {candidate[:12]} | {self.args.profile} / {self.args.component}")
-                print(status or 'Selected targets already match.', end='' if status else '\n')
-                print('Scripts and package upgrades are excluded. Review the Git changes before applying.')
-                if self.args.diff:
-                    sys.stdout.flush()
-                    sys.stdout.buffer.write(diff)
-            # Keep this validated export alive through apply and verification.
-            yield plan, directory
-
-    def apply(self):
-        if not self.args.yes or not self.args.plan:
-            raise Stop('apply requires --plan PATH --yes after review')
-        saved = json.loads(self.args.plan.read_text())
-        with self._planned_source(saved['candidate']) as (current, source):
-            if current != saved:
-                raise Stop('Plan is stale or options differ; generate and review a new plan')
-            self.clean()
-            if self.git('rev-parse', 'HEAD').decode().strip() != saved['base']:
-                raise Stop('Source changed after plan validation; no targets were written')
-            if saved['base'] != saved['candidate']:
-                self.git('merge', '--ff-only', '--no-edit', saved['candidate'])
-            self.clean()
-            if self.git('rev-parse', 'HEAD').decode().strip() != saved['candidate']:
-                raise Stop('Source changed before apply; no targets were written')
-            try:
-                self.cm(source, 'apply', '--error-on-conflict')
-                self.cm(source, 'verify')
-            except Stop as error:
-                raise Stop(str(error) + '. Source may have advanced and targets may be partly written; inspect and re-plan. No automatic rollback.') from error
-        print('Selected targets applied and verified. Packages/system settings were not changed.')
+        if args.pull:
+            dotfiles.clean()
+            dotfiles.git('merge', '--ff-only', '--no-edit', 'FETCH_HEAD')
+        extra = ('--dry-run', '--verbose') if args.dry_run else ()
+        output = dotfiles.cm('apply', *extra).decode()
+        if args.dry_run:
+            print(output or 'No target changes.', end='' if output else '\n')
+        else:
+            dotfiles.cm('verify')
+            print('Targets applied and verified.')
+    else:
+        dotfiles.cm('verify')
+        print('Targets verified.')
+    return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', nargs='?', choices=['status', 'fetch', 'plan', 'apply', 'verify'], default='status')
+    parser.add_argument('command', nargs='?', choices=['status', 'diff', 'fetch', 'apply', 'verify'], default='status')
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--target', type=Path, default=Path.home())
-    parser.add_argument('--config', type=Path, default=Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'chezmoi/chezmoi.toml')
+    parser.add_argument('--config', type=Path,
+                        default=Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'chezmoi/chezmoi.toml')
     parser.add_argument('--state', type=Path, help='Optional isolated chezmoi persistent-state file')
     parser.add_argument('--cache', type=Path, help='Optional isolated chezmoi cache directory')
-    parser.add_argument('--profile', choices=['core', 'full'], default='full')
-    parser.add_argument('--component', choices=['config', 'externals'], default='config')
+    parser.add_argument('--profile', choices=['core', 'full'], help='Override profile from chezmoi.toml')
+    parser.add_argument('--no-externals', action='store_true', help='Skip .chezmoiexternal.toml (offline config-only)')
+    parser.add_argument('-n', '--dry-run', action='store_true', help='Preview apply without writing targets')
+    parser.add_argument('--pull', action='store_true', help='Fast-forward HEAD to FETCH_HEAD before apply')
     parser.add_argument('--remote', default='origin')
     parser.add_argument('--branch', default='main')
-    parser.add_argument('--ref', default='HEAD', help='Commit to preview, e.g. FETCH_HEAD after fetch')
-    parser.add_argument('--plan', type=Path, help='Local plan JSON (outside the repository)')
-    parser.add_argument('--diff', action='store_true', help='Show rendered diff; may contain private local values')
-    parser.add_argument('--yes', action='store_true')
-    parser.add_argument('--diagnostic-dir', type=Path, help='New private directory outside repo; configuration output is never logged')
+    parser.add_argument('--diagnostic-dir', type=Path, help='New private directory outside repo; output is never logged')
     args = parser.parse_args()
     try:
         with diagnostic_session(args.diagnostic_dir, args.repo):
@@ -207,45 +117,6 @@ def main():
     except (Stop, OSError, ValueError, KeyError) as error:
         print('Stopped: ' + str(error), file=sys.stderr)
         return 1
-
-
-def dispatch(args):
-    if args.component == 'externals' and args.profile != 'full':
-        raise Stop('The externals component requires --profile full')
-    update = Updates(args)
-    if args.command == 'status':
-        update.clean()
-        print(update.drift() or 'Source clean; no selected target changes.', end='\n')
-    elif args.command == 'fetch':
-        update.clean()
-        update.drift()
-        if args.remote.startswith('-') or args.branch.startswith('-'):
-            raise Stop('Invalid remote/branch')
-        update.git('check-ref-format', 'refs/heads/' + args.branch)
-        env = dict(os.environ, GIT_TERMINAL_PROMPT='0',
-                   GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=15')
-        update.git('-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=30', 'fetch',
-                   '--no-tags', '--no-recurse-submodules', args.remote, 'refs/heads/' + args.branch,
-                   env=env, timeout=120)
-        print('Fetched only; source and targets unchanged. Review Git diff HEAD..FETCH_HEAD, then plan --ref FETCH_HEAD.')
-    elif args.command == 'plan':
-        plan = update.plan(args.ref, show=True)
-        if args.plan:
-            destination = args.plan.resolve()
-            if destination == update.repo or update.repo in destination.parents:
-                raise Stop('Store plans outside the source repository')
-            fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, 'w') as stream:
-                json.dump(plan, stream, indent=2)
-                stream.write('\n')
-            print('Plan saved; apply requires the same options and --yes.')
-    elif args.command == 'apply':
-        update.apply()
-    else:
-        update.clean()
-        update.verify()
-        print('Selected targets verified; installer scripts have not been tested by this command.')
-    return 0
 
 
 if __name__ == '__main__':

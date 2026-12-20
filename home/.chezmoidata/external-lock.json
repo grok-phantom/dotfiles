@@ -69,14 +69,6 @@
       "kind": "archive"
     },
     {
-      "target": ".vim/bundle/jedi-vim",
-      "repo": "davidhalter/jedi-vim",
-      "revision": "4742387e33b2378c47da6661b9a57104c1c778c4",
-      "url": "https://codeload.github.com/davidhalter/jedi-vim/tar.gz/4742387e33b2378c47da6661b9a57104c1c778c4",
-      "sha256": "d266e8319cb7b9cc6cf308cf6f3c8f273eda71023c9bf4e084f639a9332f4d81",
-      "kind": "archive"
-    },
-    {
       "target": ".vim/bundle/webapi-vim",
       "repo": "mattn/webapi-vim",
       "revision": "c7eec04aad31e1665164d8292d0ec8b5c3cc5a57",
@@ -147,38 +139,6 @@
       "include": [
         "*/md-glow.yazi/**"
       ]
-    },
-    {
-      "target": ".vim/bundle/jedi-vim/pythonx/jedi",
-      "repo": "davidhalter/jedi",
-      "revision": "ab89beb06cc4ad51ec3b99d7f2023401a8d11815",
-      "url": "https://codeload.github.com/davidhalter/jedi/tar.gz/ab89beb06cc4ad51ec3b99d7f2023401a8d11815",
-      "sha256": "07d49bec395f95db068e0f3b8227171bd053d430cd9ca96888cde886adefe89a",
-      "kind": "archive"
-    },
-    {
-      "target": ".vim/bundle/jedi-vim/pythonx/jedi/jedi/third_party/typeshed",
-      "repo": "davidhalter/typeshed",
-      "revision": "4bb9d8351d0795fbc7dee3da069013a48641689d",
-      "url": "https://codeload.github.com/davidhalter/typeshed/tar.gz/4bb9d8351d0795fbc7dee3da069013a48641689d",
-      "sha256": "80de79f994f84b3aaf2f2768db5ae83f8b717125017f65be706c1b0424593bd9",
-      "kind": "archive"
-    },
-    {
-      "target": ".vim/bundle/jedi-vim/pythonx/jedi/jedi/third_party/django-stubs",
-      "repo": "davidhalter/django-stubs",
-      "revision": "fd057010f6cbf176f57d1099e82be46d39b99cb9",
-      "url": "https://codeload.github.com/davidhalter/django-stubs/tar.gz/fd057010f6cbf176f57d1099e82be46d39b99cb9",
-      "sha256": "8592c169f36840c8b9176a0b33236802a21f5b137b17d69aacd27a98e4c7ef7b",
-      "kind": "archive"
-    },
-    {
-      "target": ".vim/bundle/jedi-vim/pythonx/parso",
-      "repo": "davidhalter/parso",
-      "revision": "bfe30584415cde2e5a686512c2b109e1d06da3b6",
-      "url": "https://codeload.github.com/davidhalter/parso/tar.gz/bfe30584415cde2e5a686512c2b109e1d06da3b6",
-      "sha256": "f00608aa59a0c0cbc29b11d1ff75ed50a8be66d9e643cb79eacf055431cebb6c",
-      "kind": "archive"
     },
     {
       "target": "MesloLGS NF Regular.ttf",

@@ -9,6 +9,6 @@ if command -v eza >/dev/null 2>&1; then
   alias ll='eza -lah'
 fi
 
-if command -v fdfind >/dev/null 2>&1; then
+if (( ! $+commands[fd] && $+commands[fdfind] )); then
   alias fd=fdfind
 fi

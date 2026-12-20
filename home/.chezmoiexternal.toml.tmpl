@@ -1,8 +1,8 @@
-{{- if and (eq ((get . "profile") | default "full") "full") (eq ((get . "update_component") | default "config") "externals") -}}
+{{- if and (eq ((get . "profile") | default "full") "full") (not (get . "skip_externals")) -}}
 {{- range .external_lock }}
 {{- $target := .target }}
 {{- if eq .kind "font" }}
-{{- if and (not $.ephemeral) (has $.chezmoi.os (list "darwin" "linux")) }}
+{{- if and (not (get $ "ephemeral")) (has $.chezmoi.os (list "darwin" "linux")) }}
 {{- $fontDir := "Library/Fonts" }}
 {{- if eq $.chezmoi.os "linux" }}{{ $fontDir = ".local/share/fonts" }}{{ end }}
 [{{ joinPath $fontDir $target | quote }}]

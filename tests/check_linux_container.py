@@ -31,11 +31,11 @@ def download(url, digest):
 
 
 def apply_twice(profile, component):
-    for attempt in ('first', 'repeat'):
-        plan = EVIDENCE / f'{profile}-{component}-{attempt}.json'
-        options = ['--profile', profile, '--component', component]
-        run('./scripts/dotfiles', 'plan', *options, '--plan', plan)
-        run('./scripts/dotfiles', 'apply', *options, '--plan', plan, '--yes')
+    for _ in ('first', 'repeat'):
+        options = ['--profile', profile]
+        if component == 'config':
+            options.append('--no-externals')
+        run('./scripts/dotfiles', 'apply', *options)
         run('./scripts/dotfiles', 'verify', *options)
 
 

@@ -31,9 +31,9 @@ class LocalChoicesTests(base.Fixture):
                    '--config', self.config, '--persistent-state', self.root/'state', '--cache', self.root/'cache',
                    'execute-template', '--init', '--file', self.repo/'home/.chezmoi.toml.tmpl']).stdout)['data']
 
-    def test_reinit_preserves_local_proxy_and_empty_package_choice(self):
+    def test_reinit_preserves_local_proxy_and_list_choices(self):
         custom = dict(proxy_host='localhost', proxy_http_port='18080', proxy_socks_port='18081',
-                      hostname='synthetic', package_cask_groups=[], package_cask_exclude=['example-app'])
+                      hostname='synthetic', package_cask_exclude=['example-app'], skills_kept=['local-skill'])
         rendered = self.render_init(custom)
         for key, value in custom.items():
             self.assertEqual(rendered[key], value)
@@ -96,123 +96,26 @@ class LocalChoicesTests(base.Fixture):
             'proxy_http_port': '18080'}, json.dumps(merged)))
         self.assertFalse([key for key in off['env'] if key.startswith('GIT_CONFIG_')])
         self.assertEqual(off['env']['KEEP'], '1')
-        # Off without the proxy (nothing else managed) still removes them.
-        bare = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(merged)))
-        self.assertEqual(bare['env'], {'KEEP': '1'})
-        # A GIT_CONFIG_* set by hand is left alone.
+        # Off without the proxy (nothing else managed) still removes them and preserves KEEP.
+        bare_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(merged))
+        self.assertTrue(bare_raw.endswith('\n'))
+        self.assertEqual(json.loads(bare_raw), {'env': {'KEEP': '1'}})
+        # When no other env entries remain, empty env object is dropped.
+        only_git = dict(merged, env={k: v for k, v in merged['env'].items() if k != 'KEEP'})
+        empty_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(only_git))
+        self.assertTrue(empty_raw.endswith('\n'))
+        self.assertEqual(json.loads(empty_raw), {})
+        # Manual GIT_CONFIG_* entries cause automation_git=True to fail instead of overwriting.
         manual = '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}'
         kept = json.loads(self.render_claude({'claude_proxy': True, 'proxy_host': '127.0.0.1',
             'proxy_http_port': '18080'}, manual))
         self.assertEqual(kept['env']['GIT_CONFIG_KEY_0'], 'core.pager')
-
-    def test_retired_claude_hooks_are_removed_even_with_legacy_flags_enabled(self):
-        user = {'type': 'command', 'command': 'orca-user-hook'}
-        for flag, command in [('roost_hooks', 'roost hook claude'),
-                              ('tmux_agent_notify', 'tmux-agent-notify')]:
-            for enabled in (True, False):
-                current = json.dumps({'hooks': {'Stop': [{'matcher': '*', 'hooks': [
-                    {'type': 'command', 'command': f'{self.target}/bin/{command}'}, user]}]},
-                    'theme': 'dark'})
-                data = {'claude_proxy': False, flag: enabled}
-                rendered = self.render_claude(data, current)
-                self.assertEqual(json.loads(rendered), {'hooks': {'Stop': [
-                    {'matcher': '*', 'hooks': [user]}]}, 'theme': 'dark'})
-                self.assertEqual(self.render_claude(data, rendered), rendered)
-                self.assertEqual(self.render_claude(data, '{}'), '{}')
-
-    def test_retired_tmux_agent_notify_hooks_are_removed_even_when_still_switched_on(self):
-        command = f'{self.target}/bin/tmux-agent-notify'
-        mine = {'hooks': [{'type': 'command', 'command': 'say done'}]}
-        theirs = {'hooks': [{'type': 'command', 'command': command, 'timeout': 5}]}
-        current = json.dumps({'hooks': {'Stop': [mine, theirs], 'Notification': [theirs]}})
-        for data in ({'tmux_agent_notify': True}, {'tmux_agent_notify': False}):
-            with self.subTest(**data):
-                off = json.loads(self.render_claude(dict(claude_proxy=False, **data), current))
-                self.assertEqual(off['hooks'], {'Stop': [mine]})
-
-    def render_codex(self, data, content, name='config.toml'):
-        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, claude_proxy=False, **data)}))
-        (self.target/'.codex').mkdir(exist_ok=True)
-        if content is not None:
-            (self.target/'.codex'/name).write_text(content)
-        chezmoi = ['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
-                   '--persistent-state', self.root/'state', '--cache', self.root/'cache']
-        managed = self.cmd(chezmoi + ['managed', '--include=files', self.target/'.codex']).stdout.split()
-        if f'.codex/{name}' not in managed:
-            return None
-        return self.cmd(chezmoi + ['cat', self.target/'.codex'/name]).stdout
-
-    def test_roost_takes_itself_out_of_codex_notify(self):
-        roost = json.dumps(f'{self.target}/bin/roost')
-        before = 'model = "gpt-5"\nnotify = ["/Apps/Sky.app/Client", "turn-ended"]\n\n[tui]\nx = 1\n'
-        # Left alone when roost isn't in it, on or off.
-        self.assertEqual(self.render_codex({'roost_hooks': True}, before), before)
-        self.assertEqual(self.render_codex({'roost_hooks': False}, before), before)
-        # The old wrapping, roost outside.
-        wrapped = before.replace('notify = [', f'notify = [{roost}, "hook", "codex", "--chain", ')
-        self.assertEqual(self.render_codex({'roost_hooks': True}, wrapped), before)
-        # Computer Use wrapped roost's wrapping again; roost lost $TMUX_PANE in there.
-        chain = json.dumps([f'{self.target}/bin/roost', 'hook', 'codex', '--chain', '/Apps/Sky.app/Client', 'turn-ended'], separators=(',', ':')).replace('/', '\\/')
-        nested = before.replace('"turn-ended"]', '"turn-ended", "--previous-notify", ' + json.dumps(chain) + ']')
-        self.assertIn('--previous-notify', tomllib.loads(nested)['notify'])
-        self.assertEqual(self.render_codex({'roost_hooks': True}, nested), before)
-        # Only roost: notify goes away.
-        alone = f'notify = [{roost}, "hook", "codex"]\n[tui]\nx = 1\n'
-        self.assertEqual(self.render_codex({'roost_hooks': True}, alone), '[tui]\nx = 1\n')
-        # Hosts that never set roost_hooks don't manage Codex at all.
-        self.assertIsNone(self.render_codex({}, before))
-
-    def test_codex_multiline_notify_without_roost_is_preserved(self):
-        before = ('model = "gpt-5"\nnotify = [\n'
-                  '    "/Apps/Computer Use.app/Client", # keep this comment\n'
-                  '    "turn-ended",\n]\n\n[tui]\nx = 1\n')
-        for enabled in (True, False):
-            with self.subTest(roost_hooks=enabled):
-                self.assertEqual(self.render_codex({'roost_hooks': enabled}, before), before)
-
-    def test_roost_multiline_notify_migrates_without_changing_other_settings(self):
-        roost = f'{self.target}/bin/roost'
-        client = ['/Apps/[Computer Use]/$Client', 'turn-ended']
-        suffix = '\n[tui]\nx = 1\nnotify = ["unrelated nested setting"]\n'
-        legacy = [roost, 'hook', 'codex', '--chain', *client]
-        nested = [*client, '--previous-notify', json.dumps(legacy)]
-        for args in (legacy, nested, [roost, 'hook', 'codex']):
-            for enabled in (True, False):
-                with self.subTest(args=args, roost_hooks=enabled):
-                    before = 'model = "gpt-5"\nnotify = [\n' + ''.join(
-                        f'    {json.dumps(arg)}, # argument\n' for arg in args) + '] # notify\n' + suffix
-                    rendered = self.render_codex({'roost_hooks': enabled}, before)
-                    parsed = tomllib.loads(rendered)
-                    self.assertEqual(parsed.get('notify'), client if len(args) > 3 else None)
-                    self.assertTrue(rendered.startswith('model = "gpt-5"\n'))
-                    self.assertTrue(rendered.endswith(suffix))
-                    self.assertEqual(self.render_codex({'roost_hooks': enabled}, rendered), rendered)
-
-    def test_roost_notify_accepts_literal_strings_and_crlf(self):
-        before = (f"notify = [\r\n  '{self.target}/bin/roost', 'hook', 'codex',\r\n"
-                  "  '--chain', '/Apps/[Computer Use]/$Client', 'turn-ended',\r\n] # keep\r\n"
-                  "[tui]\r\nx = 1\r\n")
-        # subprocess text mode normalizes newlines in captured output.
-        rendered = self.render_codex({'roost_hooks': True}, before)
-        self.assertEqual(tomllib.loads(rendered)['notify'], ['/Apps/[Computer Use]/$Client', 'turn-ended'])
-        self.assertIn(' # keep\n[tui]\nx = 1\n', rendered)
-
-    def test_nested_notify_without_top_level_notify_is_preserved(self):
-        before = f'[custom]\nnotify = [\n"{self.target}/bin/roost", "hook", "codex",\n]\n'
-        self.assertEqual(self.render_codex({'roost_hooks': True}, before), before)
-
-    def test_retired_codex_hooks_cleanup_preserves_other_hooks(self):
-        user = {'type': 'command', 'command': 'orca-user-hook'}
-        owned = {'type': 'command', 'command': f'{self.target}/bin/roost hook codex'}
-        current = json.dumps({'hooks': {'Stop': [{'hooks': [owned, user]}],
-                                       'SessionStart': [{'hooks': [owned]}]}})
-        for enabled in (True, False):
-            data = {'roost_hooks': enabled}
-            rendered = self.render_codex(data, current, 'hooks.json')
-            self.assertEqual(json.loads(rendered), {'hooks': {'Stop': [{'hooks': [user]}]}})
-            self.assertEqual(self.render_codex(data, rendered, 'hooks.json'), rendered)
-            self.assertEqual(self.render_codex(data, '{}', 'hooks.json'), '{}')
-        self.assertIsNone(self.render_codex({}, None, 'hooks.json'))
+        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, claude_proxy=False, automation_git=True)}))
+        (self.target/'.claude').mkdir(exist_ok=True)
+        (self.target/'.claude/settings.json').write_text(manual)
+        self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
+                  '--persistent-state', self.root/'state', '--cache', self.root/'cache',
+                  'cat', self.target/'.claude/settings.json'], okay=False)
 
     def test_full_shell_does_not_load_removed_tldr_plugin(self):
         rendered = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,
@@ -282,19 +185,14 @@ class LocalChoicesTests(base.Fixture):
 
 
 class CaskChoicesTests(unittest.TestCase):
-    packages = dict(casks=['old-app'], cask_groups={'personal':['personal-app'], 'company':['work-app']})
+    packages = dict(casks=['old-app', 'keep-app', 'keep-app'])
 
-    def test_role_selects_additions_without_removing_legacy_apps(self):
-        self.assertEqual(base.SOFTWARE.selected_casks(self.packages, {'company':False}), ['old-app','personal-app'])
-        self.assertEqual(base.SOFTWARE.selected_casks(self.packages, {'company':True}), ['old-app','work-app'])
+    def test_deduplicates_and_excludes_without_uninstalling(self):
+        self.assertEqual(base.SOFTWARE.selected_casks(self.packages, {}), ['old-app', 'keep-app'])
+        self.assertEqual(base.SOFTWARE.selected_casks(self.packages, {'exclude': ['old-app']}), ['keep-app'])
 
-    def test_explicit_groups_and_exclusions_override_role_without_uninstalling(self):
-        result = base.SOFTWARE.selected_casks(self.packages, dict(company=True, groups=['desktop','personal','personal'],exclude=['old-app']))
-        self.assertEqual(result, ['personal-app'])
-        self.assertEqual(base.SOFTWARE.selected_casks(self.packages, {'groups':[]}), [])
-
-    def test_invalid_group_and_exclusion_types_fail(self):
-        for data in ({'groups':['unknown']}, {'groups':'desktop'}, {'exclude':'old-app'}):
+    def test_invalid_exclusion_types_fail(self):
+        for data in ({'exclude': 'old-app'}, {'exclude': ['Bad Name!']}):
             with self.assertRaises(base.SOFTWARE.Stop):
                 base.SOFTWARE.selected_casks(self.packages, data)
 
@@ -375,12 +273,12 @@ class SoftwareIntegrationTests(base.Fixture):
                         self.assertIn('cask "ghostty"', plan)
                 output.close()
 
-    def test_explicit_empty_cask_groups_through_cli(self):
+    def test_cask_exclude_through_cli(self):
         self.config.write_text(json.dumps({'data':dict(company=True, homebrew=True, sudo=False,
-                              osid='darwin', package_cask_groups=[])}))
+                              osid='darwin', package_cask_exclude=['ghostty'])}))
         result = self.software('packages','plan')
-        self.assertIn('brew "fzf"',result.stdout)
-        self.assertNotIn('cask ',result.stdout)
+        self.assertIn('brew "fzf"', result.stdout)
+        self.assertNotIn('cask "ghostty"', result.stdout)
 
     def test_package_failure_default_redacted_and_opt_in_private(self):
         self.mock('brew', 'echo synthetic-secret >&2\nexit 9\n')
