@@ -53,12 +53,12 @@ class LocalChoicesTests(base.Fixture):
         self.assertNotIn('automation_git', self.render_init({}))
 
     def render_claude(self, data, settings):
-        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, **data)}))
+        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, skip_externals=True, **data)}))
         (self.target/'.claude').mkdir(exist_ok=True)
         if settings is not None:
             (self.target/'.claude/settings.json').write_text(settings)
         chezmoi = ['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
-                   '--persistent-state', self.root/'state', '--cache', self.root/'cache']
+                   '--persistent-state', self.root/'state', '--cache', self.root/'cache', '--refresh-externals=never']
         managed = self.cmd(chezmoi + ['managed', '--include=files', self.target/'.claude']).stdout.split()
         if '.claude/settings.json' not in managed:
             return None
@@ -99,23 +99,32 @@ class LocalChoicesTests(base.Fixture):
         # Off without the proxy (nothing else managed) still removes them and preserves KEEP.
         bare_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(merged))
         self.assertTrue(bare_raw.endswith('\n'))
+        self.assertFalse(bare_raw.endswith('\n\n'))
         self.assertEqual(json.loads(bare_raw), {'env': {'KEEP': '1'}})
         # When no other env entries remain, empty env object is dropped.
         only_git = dict(merged, env={k: v for k, v in merged['env'].items() if k != 'KEEP'})
         empty_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(only_git))
         self.assertTrue(empty_raw.endswith('\n'))
+        self.assertFalse(empty_raw.endswith('\n\n'))
         self.assertEqual(json.loads(empty_raw), {})
-        # Manual GIT_CONFIG_* entries cause automation_git=True to fail instead of overwriting.
-        manual = '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}'
-        kept = json.loads(self.render_claude({'claude_proxy': True, 'proxy_host': '127.0.0.1',
-            'proxy_http_port': '18080'}, manual))
-        self.assertEqual(kept['env']['GIT_CONFIG_KEY_0'], 'core.pager')
-        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, claude_proxy=False, automation_git=True)}))
-        (self.target/'.claude').mkdir(exist_ok=True)
-        (self.target/'.claude/settings.json').write_text(manual)
-        self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
-                  '--persistent-state', self.root/'state', '--cache', self.root/'cache',
-                  'cat', self.target/'.claude/settings.json'], okay=False)
+        # Manual or mixed GIT_CONFIG_* entries are preserved when off and rejected when on.
+        cases = [
+            '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}',
+            '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"credential.https://github.com.helper","GIT_CONFIG_VALUE_0":"manual"}}',
+            json.dumps({'env': dict(merged['env'], GIT_CONFIG_GLOBAL='/tmp/custom.gitconfig')}),
+        ]
+        for manual in cases:
+            with self.subTest(manual=manual[:60]):
+                kept = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': False}, manual))
+                self.assertEqual(kept, json.loads(manual))
+                self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, skip_externals=True,
+                                                                 claude_proxy=False, automation_git=True)}))
+                (self.target/'.claude').mkdir(exist_ok=True)
+                (self.target/'.claude/settings.json').write_text(manual)
+                res = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
+                                '--persistent-state', self.root/'state', '--cache', self.root/'cache',
+                                '--refresh-externals=never', 'cat', self.target/'.claude/settings.json'], okay=False)
+                self.assertIn('manual GIT_CONFIG_*', res.stderr)
 
     def test_full_shell_does_not_load_removed_tldr_plugin(self):
         rendered = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,

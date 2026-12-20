@@ -18,7 +18,7 @@ class Dotfiles:
         self.repo = args.repo.resolve()
         self.target = args.target.resolve()
         self.config = args.config.resolve()
-        self.platform = host()
+        host()
         if not (self.repo / '.chezmoiroot').is_file() or (self.repo / '.chezmoiroot').read_text().strip() != 'home':
             raise Stop('Expected a dotfiles repository with .chezmoiroot=home')
         if not self.target.is_dir() or not self.config.is_file():
@@ -75,11 +75,16 @@ def dispatch(args):
     elif args.command == 'apply':
         if os.geteuid() == 0:
             raise Stop('Run user-environment updates as the target user, without sudo')
+        if args.pull and args.dry_run:
+            raise Stop('--pull cannot be combined with --dry-run; run fetch and git diff HEAD..FETCH_HEAD first')
         if args.pull:
             dotfiles.clean()
             dotfiles.git('merge', '--ff-only', '--no-edit', 'FETCH_HEAD')
-        extra = ('--dry-run', '--verbose') if args.dry_run else ()
-        output = dotfiles.cm('apply', *extra).decode()
+        extra = ('--dry-run', '--verbose') if args.dry_run else ('--error-on-conflict',)
+        try:
+            output = dotfiles.cm('apply', *extra).decode()
+        except Stop as error:
+            raise Stop(f"{error}. Run './scripts/dotfiles status' or 'diff' to inspect target conflicts.") from error
         if args.dry_run:
             print(output or 'No target changes.', end='' if output else '\n')
         else:

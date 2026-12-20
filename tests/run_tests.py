@@ -202,7 +202,7 @@ def main():
                 suite['status'] = 'passed' if code == 0 else 'failed'
                 match = re.search(r'Ran (\d+) tests?', output)
                 suite['tests_run'] = int(match.group(1)) if match else None
-                suite['scope'] = 'Temporary targets with real chezmoi; network/package installers mocked; includes recovery scenarios'
+                suite['scope'] = 'Temporary targets with real chezmoi; network/package installers mocked'
             else:
                 if not args.cache or not args.cache.is_dir():
                     suite.update(status='blocked', reason='Provide --cache with the 20 previously downloaded locked resources; no download was attempted')
@@ -220,7 +220,7 @@ def main():
                     command.append('--runtime')
                 code, _ = run(command, env, log)
                 suite['status'] = 'passed' if code == 0 else 'blocked' if code == 2 else 'failed'
-                suite['scope'] = 'Offline locked full target, plan/apply/verify/repeat; no installers'
+                suite['scope'] = 'Offline locked full target, apply/verify/repeat; no installers'
                 if name == 'runtime':
                     suite['scope'] += '; actual Zsh/Vim/Tmux in synthetic HOME'
         for suite in report['suites']:

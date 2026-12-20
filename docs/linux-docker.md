@@ -53,13 +53,13 @@ Docker daemon 拉镜像与容器内 apt/curl 是两条独立链路。
 
 1. 从空镜像安装基础命令、测试用 jq/rsync 和校验过的 chezmoi。
 2. 普通用户运行离线测试，再通过真实 `chezmoi init` 生成配置。
-3. core plan/apply/verify 执行两次，确认没有生成 full 的工具配置。
+3. core apply/verify（`--no-externals`）执行两次，确认没有生成 full 的工具配置。
 4. 通过 `scripts/software` 计划、安装、验证完整 apt 清单。
 5. 记录 apt full 预检：24.04 的 fzf 过旧；26.04 应直接通过。
-6. full 下载并校验锁定插件，plan/apply/verify 执行两次。
+6. full 下载并校验锁定插件，apply/verify 执行两次。
 7. apt 路线仅在 fzf 过旧时补充固定版本；Yazi/ya 使用固定官方发布包并验证 SHA-256。
    brew 路线使用预先安装的 Homebrew，执行现有软件清单及重复安装，再重新应用配置。
-8. 运行 Vim Python/Jedi/fzf/Tagbar/ALE、Tmux 配置和会话检查。
+8. 运行 Vim（fzf/Tagbar/ALE）、Tmux 配置和会话检查。
 9. 在 Tmux 伪终端中运行 Zsh，检查 p10k 与 Git 补全；运行 Yazi，验证 smart-enter
    进入目录、退出并写出实际目录。
 10. brew 路线检查登录 shell 的可执行文件解析、`/usr/bin` 工具仍可运行、Vim/Tmux 的动态库，

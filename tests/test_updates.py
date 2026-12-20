@@ -175,6 +175,10 @@ class UpdateTests(Fixture):
         self.commit()
         (self.repo/'.git/FETCH_HEAD').write_text(f'{side}\t\tbranch main of {remote}\n')
         self.cli('apply', '--pull', okay=False)
+        # Combining --pull with --dry-run must be rejected without advancing HEAD.
+        head_before = self.git('rev-parse', 'HEAD')
+        self.assertIn('--pull cannot be combined with --dry-run', self.cli('apply', '--pull', '--dry-run', okay=False).stderr)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), head_before)
 
     def test_fetch_failure_does_not_apply(self):
         before = self.git('rev-parse', 'HEAD')
@@ -452,18 +456,29 @@ class TemplateTests(Fixture):
         self.assertNotIn('168h', output)
 
     def test_yazi_plugins_gated_on_externals_or_installed_plugin(self):
-        for config_name, plugin_name, needle in [
-            ('yazi.toml', 'md-glow.yazi', 'run = "md-glow"'),
-            ('keymap.toml', 'smart-enter.yazi', 'run  = "plugin smart-enter"'),
+        for source_name, plugin_name, needle in [
+            ('yazi.toml.tmpl', 'md-glow.yazi', 'run = "md-glow"'),
+            ('keymap.toml.tmpl', 'smart-enter.yazi', 'run  = "plugin smart-enter"'),
         ]:
-            with self.subTest(config=config_name):
-                target = self.target/'.config/yazi'/config_name
-                self.assertNotIn(needle, self.chezmoi('full', True, 'cat', target).stdout)
-                self.assertIn(needle, self.chezmoi('full', False, 'cat', target).stdout)
+            with self.subTest(config=source_name):
+                template = self.repo/'home/private_dot_config/yazi'/source_name
+                self.assertNotIn(needle, self.chezmoi('full', True, 'execute-template', '--file', template).stdout)
+                self.assertIn(needle, self.chezmoi('full', False, 'execute-template', '--file', template).stdout)
                 plugin = self.target/'.config/yazi/plugins'/plugin_name/'main.lua'
                 plugin.parent.mkdir(parents=True, exist_ok=True)
                 plugin.write_text('return {}\n')
-                self.assertIn(needle, self.chezmoi('full', True, 'cat', target).stdout)
+                self.assertIn(needle, self.chezmoi('full', True, 'execute-template', '--file', template).stdout)
+
+    def test_jedi_vim_removed_only_when_externals_managed(self):
+        jedi = self.target/'.vim/bundle/jedi-vim'
+        jedi.mkdir(parents=True)
+        (jedi/'marker').write_text('old\n')
+        remove_tmpl = self.repo/'home/.chezmoiremove.tmpl'
+        self.assertNotIn('.vim/bundle/jedi-vim', self.chezmoi('full', True, 'execute-template', '--file', remove_tmpl).stdout)
+        self.assertNotIn('.vim/bundle/jedi-vim', self.chezmoi('core', False, 'execute-template', '--file', remove_tmpl).stdout)
+        self.assertIn('.vim/bundle/jedi-vim', self.chezmoi('full', False, 'execute-template', '--file', remove_tmpl).stdout)
+        self.apply('--profile', 'full', '--no-externals')
+        self.assertTrue((jedi/'marker').exists())
 
     def test_vim_config_uses_exepath_fzf_and_pathogen_guard(self):
         vim = self.chezmoi('full', True, 'execute-template', '--file',
@@ -580,11 +595,16 @@ class TemplateTests(Fixture):
         self.assertIn('signingkey = "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest"', unmanaged)
         signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl', extra=extra).stdout
         self.assertEqual(signers.strip(), 'me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest')
-        # Personal 1Password key is darwin-only.
+        # Personal verification key stays in allowed_signers on Linux too; signing config stays darwin-only.
         linux_signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl',
                                      extra=dict(extra, chezmoi={'os':'linux'})).stdout
-        self.assertEqual(linux_signers.strip(), '')
-        extra['automation_signing_pubkey'] = 'ssh-ed25519\tAAAAC3NzaC1lZDI1NTE5AAAAIauto mba-automation'
+        self.assertEqual(linux_signers.strip(), 'me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest')
+        # Malformed single-token pubkey fails cleanly instead of panicking slice().
+        self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl',
+                     extra=dict(extra, ssh_personal_pubkey='ssh-ed25519-only'), okay=False)
+        self.chezmoi('core', True, 'execute-template', '--file', git/'personal.conf.tmpl',
+                     extra=dict(extra, ssh_managed=False, ssh_personal_pubkey='ssh-ed25519-only'), okay=False)
+        extra['automation_signing_pubkey'] = 'ssh-ed25519\tAAAAC3NzaC1lZDI1NTE5AAAAIauto auto-test'
         signers = self.chezmoi('core', True, 'execute-template', '--file', git/'allowed_signers.tmpl', extra=extra).stdout
         self.assertIn('me@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto', signers)
         self.assertIn('work@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIauto', signers)

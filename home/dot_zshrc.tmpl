@@ -57,12 +57,22 @@ plugins=(
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}"
   local work="${FAST_WORK_DIR:-$cache/fast-syntax-highlighting}"
   local theme="${ZSH_CUSTOM:-$ZSH/custom}/plugins/fast-syntax-highlighting/share/free_theme.zsh"
-  [[ -w "$work" || ( ! -e "$work" && -w "${work:h}" ) ]] || work="$cache/fsh"
+  if [[ -z "${FAST_WORK_DIR:-}" && ! -r "$work/secondary_theme.zsh" && -r "$cache/fsh/secondary_theme.zsh" ]]; then
+    work="$cache/fsh"
+  elif ! command mkdir -p -- "$work" 2>/dev/null || [[ ! -w "$work" ]]; then
+    work="$cache/fsh"
+  fi
   if [[ ! -r "$work/secondary_theme.zsh" ]]; then
     [[ -r "$theme" ]] || return 0
-    command mkdir -p -- "$work" || return 0
-    setopt localoptions noclobber
-    { command cat "$theme" > "$work/secondary_theme.zsh" } 2>/dev/null || [[ -r "$work/secondary_theme.zsh" ]] || return 0
+    command mkdir -p -- "$work" 2>/dev/null || return 0
+    local tmp="$work/.seed.$$"
+    if command cat "$theme" > "$tmp" 2>/dev/null; then
+      command mv -n -- "$tmp" "$work/secondary_theme.zsh" 2>/dev/null || true
+      command rm -f -- "$tmp" 2>/dev/null || true
+    else
+      command rm -f -- "$tmp" 2>/dev/null || true
+      [[ -r "$work/secondary_theme.zsh" ]] || return 0
+    fi
   fi
   FAST_WORK_DIR="$work"
   plugins+=(fast-syntax-highlighting)
@@ -87,14 +97,11 @@ fi
 
 {{ end -}}
 # User configuration
-# SHARE_HISTORY needs a file and a positive SAVEHIST even without oh-my-zsh.
-if (( ! ${+HISTFILE} )); then
-  HISTFILE="$HOME/.zsh_history"
-  HISTSIZE=50000
-  SAVEHIST=10000
-  setopt HIST_IGNORE_SPACE
-fi
-setopt SHARE_HISTORY
+# SHARE_HISTORY needs a file and positive limits even without oh-my-zsh.
+(( ! ${+HISTFILE} )) && HISTFILE="$HOME/.zsh_history"
+(( ! ${+HISTSIZE} || HISTSIZE < 50000 )) && HISTSIZE=50000
+(( ! ${+SAVEHIST} || SAVEHIST < 10000 )) && SAVEHIST=10000
+setopt HIST_IGNORE_SPACE SHARE_HISTORY
 
 for zsh_file in "$HOME/.config/zsh/conf.d/"*.zsh(N); do
   source "$zsh_file"

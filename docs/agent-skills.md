@@ -51,7 +51,7 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 
 这几个都按自写维护，不再跟踪上游；`SOURCE.json` 只保留出处和许可证。
 
-改动流程：在 `~/.agents/skills` 改好并审阅后，用 `chezmoi re-add` 写回 source，再正常提交、plan/apply。
+改动流程：在 `~/.agents/skills` 改好并审阅后，用 `chezmoi re-add` 写回 source，再正常提交、`apply`。
 新增 skill：放进 `home/dot_agents/skills/<name>`，添加内容为 `../../.agents/skills/<name>` 的
 `home/private_dot_claude/skills/symlink_<name>`（只给 Codex 的不加），再把名字加进清单的 `local`。
 只放可公开再分发、不含个人路径的 skill。

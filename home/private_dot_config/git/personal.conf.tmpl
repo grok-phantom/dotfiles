@@ -9,7 +9,9 @@
 {{- if get . "ssh_managed" }}
     signingkey = ~/.ssh/personal-1password.pub
 {{- else }}
-    signingkey = {{ printf "key::%s" (slice (regexSplit `[ \t]+` (trim .ssh_personal_pubkey) 3) 0 2 | join " ") | quote }}
+{{-   $parts := regexSplit `[ \t]+` (trim .ssh_personal_pubkey) 3 }}
+{{-   if lt (len $parts) 2 }}{{- fail "data.ssh_personal_pubkey must contain key type and base64 blob" }}{{- end }}
+    signingkey = {{ printf "key::%s" (slice $parts 0 2 | join " ") | quote }}
 {{- end }}
 [gpg]
     format = ssh

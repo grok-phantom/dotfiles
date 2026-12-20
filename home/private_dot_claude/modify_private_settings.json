@@ -29,13 +29,37 @@
 {{-   fail "Claude settings.json env must contain a JSON object" -}}
 {{- end -}}
 {{- $env := get $settings "env" | default (dict) -}}
+{{- $managedGitKeys := dict "GIT_CONFIG_COUNT" true -}}
+{{- range $i, $_ := $gitConfig -}}
+{{-   $_ := set $managedGitKeys (printf "GIT_CONFIG_KEY_%d" $i) true -}}
+{{-   $_ := set $managedGitKeys (printf "GIT_CONFIG_VALUE_%d" $i) true -}}
+{{- end -}}
 {{- $hasAnyGitConfig := false -}}
+{{- $hasUnknownGitConfig := false -}}
 {{- range $key, $_ := $env -}}
 {{-   if hasPrefix "GIT_CONFIG_" $key -}}
 {{-     $hasAnyGitConfig = true -}}
+{{-     if not (hasKey $managedGitKeys $key) -}}
+{{-       $hasUnknownGitConfig = true -}}
+{{-     end -}}
 {{-   end -}}
 {{- end -}}
-{{- $ownsGitConfig := eq (toString (get $env "GIT_CONFIG_KEY_0")) (index $gitConfig 0 0) -}}
+{{- $ownsGitConfig := and $hasAnyGitConfig (not $hasUnknownGitConfig) (eq (toString (get $env "GIT_CONFIG_COUNT")) (len $gitConfig | toString)) -}}
+{{- range $i, $entry := $gitConfig -}}
+{{-   if $ownsGitConfig -}}
+{{-     $keyName := printf "GIT_CONFIG_KEY_%d" $i -}}
+{{-     $valName := printf "GIT_CONFIG_VALUE_%d" $i -}}
+{{-     if not (and (hasKey $env $keyName) (hasKey $env $valName) (eq (toString (get $env $keyName)) (index $entry 0))) -}}
+{{-       $ownsGitConfig = false -}}
+{{-     else if and (has $i (list 0 2 3 4)) (ne (toString (get $env $valName)) (index $entry 1)) -}}
+{{-       $ownsGitConfig = false -}}
+{{-     else if and (eq $i 1) (not (hasSuffix " auth git-credential" (toString (get $env $valName)))) -}}
+{{-       $ownsGitConfig = false -}}
+{{-     else if and (eq $i 5) (ne (toString (get $env $valName)) (index $entry 1)) -}}
+{{-       $ownsGitConfig = false -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
 {{- if get . "automation_git" -}}
 {{-   if and $hasAnyGitConfig (not $ownsGitConfig) -}}
 {{-     fail "Claude settings.json already contains manual GIT_CONFIG_* entries" -}}
@@ -65,7 +89,7 @@
 {{- /* Re-serializing sorts keys; keep Claude's own formatting when nothing needs to change. */ -}}
 {{- if $changed -}}
 {{-   if $env -}}{{- $_ := set $settings "env" $env -}}{{- else -}}{{- $_ := unset $settings "env" -}}{{- end -}}
-{{ printf "%s\n" (toPrettyJson $settings) -}}
+{{ toPrettyJson $settings -}}
 {{- else -}}
 {{ .chezmoi.stdin }}
 {{- end -}}

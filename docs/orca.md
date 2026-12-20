@@ -36,5 +36,5 @@ orca worktree create --name fix-example --no-parent --json
 SSH 命令走登录 shell，Git 凭据与实际 push 能力分别核实。
 
 Orca 的账户、配对码、主机清单、会话数据库和自有 hooks 不纳入 chezmoi。
-Roost、cmux 和 OrbStack 的接入已退役；旧 hooks 的精确清理见[本机配置](configuration.md#关闭功能时的行为)。
+Roost、cmux 和 OrbStack 的接入已退役。
 源码删除不会自动删除其他机器上的遗留文件，更新时只处理已核实的退役目标。

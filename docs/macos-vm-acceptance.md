@@ -30,13 +30,13 @@ Use `tests/fixtures/vm-result-template.json` for a future run; all cases begin
 | ID | Scenario | Required evidence / pass criterion |
 | --- | --- | --- |
 | V01 | Blank user and explicit prerequisites; `chezmoi init` without apply | Prompts are understandable; blank identity allowed; full default; no implicit system install. Use full data for the default path; `tests/fixtures/vm-core.toml` is only for explicit core checks and does not replace testing init prompts. |
-| V02 | First full plan/apply/verify in the guest user account | Review plan before apply; expected owned files only; a new guest shell opens; Git identity/local include correct; no unwanted package or system changes. |
-| V03 | Repeat with a new plan after V02 | Verify clean; second plan has no target diff; repeat apply/verify preserves content. Reusing the old plan is not required to succeed. |
-| V04 | Upgrade from recorded old commit A to reviewed descendant B | Plan leaves source/target unchanged, apply fast-forwards and verifies; record A and B. A and B must be compatible with the controlled updater; do not pretend legacy pre-updater main provides it. |
-| V05 | Dirty source, target edit, stale config/plan, divergent/backward ref | Each applicable operation stops; hash and manually compare the synthetic edits to confirm preservation; no forced reset/autostash. |
+| V02 | First full apply/verify in the guest user account | Review `--dry-run` before apply; expected owned files only; a new guest shell opens; Git identity/local include correct; no unwanted package or system changes. |
+| V03 | Repeat after V02 | Verify clean; second `apply --dry-run` has no target diff; repeat apply/verify preserves content. |
+| V04 | Upgrade from recorded old commit A to reviewed descendant B | `fetch` leaves source/target unchanged, `apply --pull` fast-forwards and verifies; record A and B. |
+| V05 | Dirty source, target edit, `--pull --dry-run`, divergent/backward ref | Each applicable operation stops; hash and manually compare the synthetic edits to confirm preservation; no forced reset/autostash. |
 | V06 | Render failure and partial apply failure | Run the automated synthetic failure case, then a separately planned guest-only OS failure if desired; record failure, changed paths and recovery. Never assume rollback. Avoid destructive disk-full tests on the host. |
-| V07 | Forward revert; restoration from a guest target backup | Save post-apply edits first, restore synthetic backup when appropriate, make a forward revert commit, generate a fresh plan and verify. Restore the baseline VM separately and distinguish that from updater recovery. |
-| V08 | Full config + locked externals | First use the existing-cache integration command below. Then explicitly plan full externals and verify in guest home; check Zsh/Vim/Tmux/Yazi/fonts in real sessions. Review `exact` directory deletions. |
+| V07 | Forward revert; restoration from a guest target backup | Save post-apply edits first, restore synthetic backup when appropriate, make a forward revert commit, re-run `apply` and `verify`. Restore the baseline VM separately and distinguish that from updater recovery. |
+| V08 | Full config + locked externals | First use the existing-cache integration command below. Then run `apply --dry-run` and `apply` in guest home; check Zsh/Vim/Tmux/Yazi/fonts in real sessions. Review `exact` directory deletions. |
 | V09 | Full → core | Core targets verify; optional old files remain. This is exclusion, not uninstall or cleanup. |
 | V10 | Optional Homebrew/Miniforge install, repeat and upgrade | Separate baseline branch, approved network/package installation; capture versions and diffs. Test real failure handling and restore environment backups. Mocks do not satisfy this row; no promise of transactional package rollback. |
 | V11 | Optional defaults, login, permissions and Keychain integration | In the guest, run defaults `--check`, review `--apply`, record its backup path/readback, then `--restore` and verify original managed keys plus preservation of unrelated edits. Check the actual UI and log out/in or reboot as needed. Basic guest Keychain behavior does not prove host production identity, enterprise policies or hardware-backed authentication. |
@@ -56,10 +56,9 @@ temporary synthetic targets and report directories, and do not provision tools.
 ```
 
 An unavailable cache is a blocked integration test, not a reason to silently fetch.
-For V02 onward use the reviewed plan/apply procedure in the repository README **inside
+For V02 onward use the reviewed `scripts/dotfiles` procedure in the repository README **inside
 the dedicated guest only**, passing the guest repo/config/state/cache/target explicitly.
-Generate plan files outside the source and use a new name per attempt. Keep a full
-backup of the guest user's managed targets plus chezmoi config/state before applying.
+Keep a full backup of the guest user's managed targets plus chezmoi config/state before applying.
 The fixture disables Homebrew and sudo by default; enabling real software operations
 belongs only to V10 after its separate baseline and prerequisites are ready.
 

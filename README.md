@@ -38,10 +38,11 @@ cd ~/.local/share/chezmoi
 ./scripts/dotfiles fetch
 git diff --stat HEAD..FETCH_HEAD
 git diff HEAD..FETCH_HEAD
-./scripts/dotfiles apply --dry-run
 ./scripts/dotfiles apply --pull
 ./scripts/dotfiles verify
 ```
+
+`--pull` 与 `--dry-run` 不能混用：先 `fetch` 并用 `git diff HEAD..FETCH_HEAD` 审阅候选提交，再执行 `apply --pull`（快进后运行 `chezmoi apply --error-on-conflict` 与 `verify`）。若想先预览本机当前 `HEAD` 的目标差异，单独运行 `./scripts/dotfiles apply --dry-run` 或 `./scripts/dotfiles diff`。
 
 | 阶段 | 实际行为 |
 | --- | --- |
@@ -150,7 +151,7 @@ Miniforge 固定为 `locks/miniforge.json` 的版本，下载后必须通过锁�
 
 身份、凭据、主机清单、会话和代理数据留在本机，不复制另一台机器的配置。
 `modify_` 目标只合并仓库拥有的字段，保留应用和用户的其他设置；
-应用改写这些目标时不被更新入口直接判为普通文件漂移。
+实际写入使用 `--error-on-conflict`，若遇到冲突先运行 `./scripts/dotfiles status` / `diff` 排查。
 
 系统偏好通过 `scripts/manual/macos-defaults.sh` 手动管理。
 登录 shell、Docker 组、系统服务、网络和持久权限由用户或 infra 单独管理。
@@ -164,10 +165,10 @@ Miniforge 固定为 `locks/miniforge.json` 的版本，下载后必须通过锁�
 不再用 `master`、`latest` 或定期刷新隐式选版本；不提供无审查的“一键更新全部锁”。
 固定归档若被上游重打包导致哈希变化，先停下来核对，不删除校验来绕过失败。
 
-保留每次升级前的 source commit、计划和目标备份。撤销已提交变更优先用 `git revert` 产生新的向前提交，
-手工保存 apply 后新增的本地更改，再为 revert 提交重新 plan/apply。
-本入口拒绝倒退/分叉提交；若确需旧版测试，用独立 worktree 和临时 target。
-chezmoi apply 不是全局事务；中途失败可能留下部分目标变化且 source 已 fast-forward，应检查后重新规划。
+保留每次升级前的 source commit 和目标备份。撤销已提交变更优先用 `git revert` 产生新的向前提交，
+手工保存 apply 后新增的本地更改，再重新 `apply` 和 `verify`。
+`apply --pull` 只允许 fast-forward；若确需旧版测试，用独立 worktree 和临时 target。
+chezmoi apply 不是全局事务；中途失败可能留下部分目标变化且 source 已 fast-forward，应检查状态后再重试。
 包管理器和 Miniforge base 的回退依赖其自身机制/环境备份，不由 Git rollback 自动完成。
 
 ## 验证与边界
