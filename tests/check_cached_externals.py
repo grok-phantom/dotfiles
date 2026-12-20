@@ -33,8 +33,8 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-full-integration-') as directo
     call(['git','-C',repo,'init','-b','main'])
     call(['git','-C',repo,'add','.'])
     call(['git','-C',repo,'-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','-m','fixture'])
-    opts=['--repo',repo,'--target',target,'--config',config,'--state',root/'state.boltdb','--cache',root/'cache','--profile','full']
-    def update(*args):return call([sys.executable,repo/'scripts/dotfiles',*args,*opts])
+    opts=['--source',repo,'--destination',target,'--config',config,'--persistent-state',root/'state.boltdb','--cache',root/'cache','--override-data','{"profile":"full"}']
+    def update(*args):return call(['chezmoi',*opts,*args])
     update('status')
     update('apply')
     update('verify')

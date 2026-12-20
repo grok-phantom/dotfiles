@@ -29,7 +29,6 @@ def load(name):
     return module
 
 
-UPDATE = load('dotfiles')
 SOFTWARE = load('software')
 
 
@@ -78,7 +77,24 @@ class Fixture(unittest.TestCase):
         self.git('commit', '-m', 'fixture')
 
     def cli(self, *args, okay=True):
-        return self.cmd([sys.executable, ROOT/'scripts/dotfiles', *args, *self.options], okay=okay)
+        args = list(args)
+        overrides = {}
+        extra = []
+        if '--profile' in args:
+            i = args.index('--profile')
+            overrides['profile'] = args[i + 1]
+            del args[i:i + 2]
+        if '--no-externals' in args:
+            args.remove('--no-externals')
+            overrides['skip_externals'] = True
+            extra.append('--refresh-externals=never')
+        if not args:
+            args = ['status']
+        cmd = ['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
+               '--persistent-state', self.root/'state.boltdb', '--cache', self.root/'cache', *extra]
+        if overrides:
+            cmd += ['--override-data', json.dumps(overrides)]
+        return self.cmd(cmd + args, okay=okay)
 
     def apply(self, *args):
         self.cli('apply', *args)
@@ -109,7 +125,7 @@ class UpdateTests(Fixture):
         self.assertFalse((self.root/'unexpected').exists())
 
     def test_apply_dry_run_makes_no_writes(self):
-        output = self.cli('apply', '--dry-run').stdout
+        output = self.cli('apply', '--dry-run', '--verbose').stdout
         self.assertIn('.probe', output)
         self.assertFalse((self.target/'.probe').exists())
         self.assertFalse((self.root/'unexpected').exists())
@@ -146,97 +162,6 @@ class UpdateTests(Fixture):
         self.assertTrue((self.target/'.probe').exists())
         self.assertFalse((self.target/'.ext/test').exists())
 
-    def test_apply_pull_fast_forwards_and_refuses_dirty_or_non_ff(self):
-        remote = self.root/'remote.git'
-        self.cmd(['git', 'clone', '--bare', self.repo, remote])
-        self.git('remote', 'add', 'origin', str(remote))
-        base = self.git('rev-parse', 'HEAD')
-        self.git('switch', '-c', 'candidate')
-        (self.repo/'home/dot_probe').write_text('after\n')
-        self.commit()
-        candidate = self.git('rev-parse', 'HEAD')
-        self.git('push', 'origin', 'candidate:main')
-        self.git('switch', 'main')
-        self.cli('fetch')
-        self.assertEqual(self.git('rev-parse', 'HEAD'), base)
-        (self.repo/'home/dot_probe').write_text('dirty\n')
-        self.assertIn('Dirty source', self.cli('apply', '--pull', okay=False).stderr)
-        self.git('checkout', '--', 'home/dot_probe')
-        self.cli('apply', '--pull')
-        self.assertEqual(self.git('rev-parse', 'HEAD'), candidate)
-        self.assertEqual((self.target/'.probe').read_text(), 'after\n')
-        # Non-fast-forward FETCH_HEAD fails cleanly.
-        self.git('switch', '-c', 'side', base)
-        (self.repo/'home/dot_probe').write_text('side\n')
-        self.commit()
-        side = self.git('rev-parse', 'HEAD')
-        self.git('switch', 'main')
-        (self.repo/'home/dot_probe').write_text('diverged\n')
-        self.commit()
-        (self.repo/'.git/FETCH_HEAD').write_text(f'{side}\t\tbranch main of {remote}\n')
-        self.cli('apply', '--pull', okay=False)
-        # Combining --pull with --dry-run must be rejected without advancing HEAD.
-        head_before = self.git('rev-parse', 'HEAD')
-        self.assertIn('--pull cannot be combined with --dry-run', self.cli('apply', '--pull', '--dry-run', okay=False).stderr)
-        self.assertEqual(self.git('rev-parse', 'HEAD'), head_before)
-
-    def test_fetch_failure_does_not_apply(self):
-        before = self.git('rev-parse', 'HEAD')
-        self.git('remote', 'add', 'offline', str(self.root/'missing-remote'))
-        self.cli('fetch', '--remote', 'offline', okay=False)
-        self.assertEqual(self.git('rev-parse', 'HEAD'), before)
-        self.assertFalse((self.target/'.probe').exists())
-
-    def test_fetch_only_without_applying(self):
-        remote = self.root/'remote.git'
-        self.cmd(['git', 'clone', '--bare', self.repo, remote])
-        self.git('remote', 'add', 'origin', str(remote))
-        before = self.git('rev-parse', 'HEAD')
-        self.cli('fetch')
-        self.assertEqual(self.git('rev-parse', 'HEAD'), before)
-        self.assertFalse((self.target/'.probe').exists())
-
-    def test_apply_refuses_root(self):
-        args = types.SimpleNamespace(command='apply', repo=self.repo, target=self.target, config=self.config,
-                                     profile=None, no_externals=False, dry_run=False, pull=False,
-                                     state=self.root/'state.boltdb', cache=self.root/'cache',
-                                     remote='origin', branch='main')
-        with patch.object(UPDATE.os, 'geteuid', return_value=0):
-            with self.assertRaisesRegex(UPDATE.Stop, 'without sudo'):
-                UPDATE.dispatch(args)
-
-    def test_unsupported_os_arch(self):
-        for system, arch in [('Windows', 'x86_64'), ('Linux', 'riscv64'), ('Darwin', 'aarch64')]:
-            with patch.object(UPDATE.common.platform, 'system', return_value=system), patch.object(UPDATE.common.platform, 'machine', return_value=arch):
-                with self.assertRaises(UPDATE.Stop):
-                    UPDATE.host()
-
-    def test_timeout_is_a_controlled_stop(self):
-        with self.assertRaisesRegex(UPDATE.Stop, 'timed out'):
-            UPDATE.run([sys.executable, '-c', 'import time; time.sleep(10)'], timeout=0.05)
-
-    def test_cancellation_stops_child_before_it_can_write(self):
-        for signum in (signal.SIGINT, signal.SIGTERM):
-            ready = self.root/f'ready-{signum}'
-            marker = self.root/f'continued-{signum}'
-            child = f'from pathlib import Path;import time;Path({str(ready)!r}).touch();time.sleep(1);Path({str(marker)!r}).touch()'
-            parent = f'import runpy,sys;m=runpy.run_path({str(ROOT/"scripts/dotfiles")!r});m["run"]([sys.executable,"-c",{child!r}])'
-            process = subprocess.Popen([sys.executable,'-c',parent],env=self.env,
-                                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            try:
-                deadline = time.monotonic()+5
-                while not ready.exists() and time.monotonic()<deadline:
-                    time.sleep(0.02)
-                self.assertTrue(ready.exists())
-                process.send_signal(signum)
-                process.wait(timeout=5)
-                time.sleep(1.1)
-                self.assertFalse(marker.exists(), 'Cancelled subprocess continued changing files')
-            finally:
-                if process.poll() is None:
-                    process.kill()
-                    process.wait()
-
 
 class SoftwareTests(Fixture):
     def setUp(self):
@@ -270,11 +195,6 @@ echo installed >> "$TEST_ROOT/install-log"
         self.assertFalse((self.target/'opt/miniforge3').exists())
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_software_core_profile_no_actions(self):
-        self.software('packages', 'install', '--profile', 'core', '--yes', okay=False)
-        self.software('miniforge', 'apply', '--profile', 'core', '--yes', okay=False)
-        self.assertFalse((self.root/'unexpected').exists())
-
     def test_skills_allowed_on_core_and_dirty_tree_does_not_block_software(self):
         shutil.copy(ROOT/'home/.chezmoidata/skills.yaml', self.repo/'home/.chezmoidata/skills.yaml')
         self.commit()
@@ -289,8 +209,7 @@ echo installed >> "$TEST_ROOT/install-log"
     def test_default_python_does_not_write_source_bytecode(self):
         scripts = self.repo/'scripts'
         scripts.mkdir()
-        for name in ('dotfiles', 'software'):
-            shutil.copy(ROOT/'scripts'/name, scripts/name)
+        shutil.copy(ROOT/'scripts/software', scripts/'software')
         shutil.copytree(ROOT/'scripts/dotfiles_lib', scripts/'dotfiles_lib',
                         ignore=shutil.ignore_patterns('__pycache__'))
         self.commit()
@@ -329,20 +248,16 @@ echo installed >> "$TEST_ROOT/install-log"
             with self.assertRaises(SOFTWARE.Stop):
                 SOFTWARE.packages(args, ['Darwin','arm64'])
 
-    def test_apt_permission_and_selected_upgrade_only(self):
-        data = {'packages': {'linux': {'apt':['git','zsh']}}, 'osid':'linux-ubuntu', 'sudo':False}
-        args = types.SimpleNamespace(action='upgrade', manager='apt', yes=True)
+    def test_apt_selected_upgrade_only(self):
+        data = {'packages': {'linux': {'apt':['git','zsh']}}}
+        args = types.SimpleNamespace(action='upgrade', manager='apt')
         with patch.object(SOFTWARE, 'package_data', return_value=data), \
              patch.object(SOFTWARE.shutil, 'which', return_value='/mock/apt-get'), \
-             patch.object(SOFTWARE, 'run', return_value=b'') as command:
-            with self.assertRaises(SOFTWARE.Stop):
-                SOFTWARE.packages(args, ['Linux','aarch64'])
-            command.assert_not_called()
-            data['sudo'] = True
+             patch.object(SOFTWARE, 'run') as command:
             SOFTWARE.packages(args, ['Linux','aarch64'])
-            self.assertEqual(command.call_args_list[-1].args[0],
-                ['sudo','-n','apt-get','install','-y','--only-upgrade','git','zsh'])
-            self.assertEqual(command.call_args_list[0].args[0], ['sudo','-n','true'])
+            self.assertEqual([c.args[0] for c in command.call_args_list], [
+                ['sudo', 'apt-get', 'update'],
+                ['sudo', 'apt-get', 'install', '-y', '--only-upgrade', 'git', 'zsh']])
 
     def test_miniforge_network_failure_no_install(self):
         self.software('miniforge', 'apply', '--profile', 'full', '--yes', okay=False)
@@ -369,8 +284,7 @@ echo installed >> "$TEST_ROOT/install-log"
         self.assertEqual((self.root/'install-log').read_text(), 'installed\n')
         self.software('miniforge', 'verify', '--profile', 'full')
         (self.target/'opt/miniforge3/.dotfiles-installer-sha256').unlink()
-        self.software('miniforge', 'apply', '--profile', 'full', '--yes', okay=False)
-        self.software('miniforge', 'apply', '--profile', 'full', '--yes', '--update-existing')
+        self.software('miniforge', 'apply')
         self.assertEqual((self.root/'install-log').read_text().count('installed'), 2)
 
 

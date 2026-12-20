@@ -5,13 +5,13 @@ test:
 	@PYTHON="$(PYTHON)" ./scripts/test "$(SUITE)"
 
 status:
-	@./scripts/dotfiles status
+	@chezmoi status
 
 diff:
-	@./scripts/dotfiles diff
+	@chezmoi diff
 
 apply:
-	@./scripts/dotfiles apply
+	@chezmoi apply
 
 verify:
-	@./scripts/dotfiles verify
+	@chezmoi verify

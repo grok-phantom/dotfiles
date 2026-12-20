@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run a command as the 1Password service account, for tools that cannot use the desktop app:
 # timers, SSH sessions and processes that GUI apps start (the desktop app integration refuses them).
-# The service account should reach only the vault meant for automation. See docs/mcp.md.
+# The service account should reach only the vault meant for automation. See docs/agents.md.
 #
 #   op-automation op read 'op://<vault>/<item>/<field>'
 #

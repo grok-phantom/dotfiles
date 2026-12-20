@@ -10,8 +10,6 @@
 {{-   $noProxy := $proxy.no_proxy -}}
 {{-   $wanted = dict "HTTP_PROXY" $proxyURL "HTTPS_PROXY" $proxyURL "http_proxy" $proxyURL "https_proxy" $proxyURL "NO_PROXY" $noProxy "no_proxy" $noProxy -}}
 {{- end -}}
-{{- /* automation_git: git run by Claude Code never waits for a 1Password approval. GitHub goes over HTTPS
-       with gh's token, and commits are signed with a key file kept only on this machine. */ -}}
 {{- $gh := "gh" -}}
 {{- if lookPath "gh" -}}{{- $gh = lookPath "gh" -}}{{- end -}}
 {{- $gitConfig := list
@@ -29,64 +27,42 @@
 {{-   fail "Claude settings.json env must contain a JSON object" -}}
 {{- end -}}
 {{- $env := get $settings "env" | default (dict) -}}
-{{- $managedGitKeys := dict "GIT_CONFIG_COUNT" true -}}
-{{- range $i, $_ := $gitConfig -}}
-{{-   $_ := set $managedGitKeys (printf "GIT_CONFIG_KEY_%d" $i) true -}}
-{{-   $_ := set $managedGitKeys (printf "GIT_CONFIG_VALUE_%d" $i) true -}}
-{{- end -}}
-{{- $hasAnyGitConfig := false -}}
-{{- $hasUnknownGitConfig := false -}}
-{{- range $key, $_ := $env -}}
-{{-   if hasPrefix "GIT_CONFIG_" $key -}}
-{{-     $hasAnyGitConfig = true -}}
-{{-     if not (hasKey $managedGitKeys $key) -}}
-{{-       $hasUnknownGitConfig = true -}}
-{{-     end -}}
-{{-   end -}}
-{{- end -}}
-{{- $ownsGitConfig := and $hasAnyGitConfig (not $hasUnknownGitConfig) (eq (toString (get $env "GIT_CONFIG_COUNT")) (len $gitConfig | toString)) -}}
-{{- range $i, $entry := $gitConfig -}}
-{{-   if $ownsGitConfig -}}
-{{-     $keyName := printf "GIT_CONFIG_KEY_%d" $i -}}
-{{-     $valName := printf "GIT_CONFIG_VALUE_%d" $i -}}
-{{-     if not (and (hasKey $env $keyName) (hasKey $env $valName) (eq (toString (get $env $keyName)) (index $entry 0))) -}}
-{{-       $ownsGitConfig = false -}}
-{{-     else if and (has $i (list 0 2 3 4)) (ne (toString (get $env $valName)) (index $entry 1)) -}}
-{{-       $ownsGitConfig = false -}}
-{{-     else if and (eq $i 1) (not (hasSuffix " auth git-credential" (toString (get $env $valName)))) -}}
-{{-       $ownsGitConfig = false -}}
-{{-     else if and (eq $i 5) (ne (toString (get $env $valName)) (index $entry 1)) -}}
-{{-       $ownsGitConfig = false -}}
-{{-     end -}}
-{{-   end -}}
-{{- end -}}
+{{- $changed := false -}}
 {{- if get . "automation_git" -}}
-{{-   if and $hasAnyGitConfig (not $ownsGitConfig) -}}
-{{-     fail "Claude settings.json already contains manual GIT_CONFIG_* entries" -}}
+{{-   range $key := keys $env -}}
+{{-     if hasPrefix "GIT_CONFIG_" $key -}}
+{{-       $wantKey := or (eq $key "GIT_CONFIG_COUNT") (hasPrefix "GIT_CONFIG_KEY_" $key) (hasPrefix "GIT_CONFIG_VALUE_" $key) -}}
+{{-       if not $wantKey -}}
+{{-         $changed = true -}}
+{{-         $_ := unset $env $key -}}
+{{-       end -}}
+{{-     end -}}
 {{-   end -}}
 {{-   $_ := set $wanted "GIT_CONFIG_COUNT" (len $gitConfig | toString) -}}
 {{-   range $i, $entry := $gitConfig -}}
 {{-     $_ := set $wanted (printf "GIT_CONFIG_KEY_%d" $i) (index $entry 0) -}}
 {{-     $_ := set $wanted (printf "GIT_CONFIG_VALUE_%d" $i) (index $entry 1) -}}
 {{-   end -}}
+{{-   range $key := keys $env -}}
+{{-     if and (hasPrefix "GIT_CONFIG_" $key) (not (hasKey $wanted $key)) -}}
+{{-       $changed = true -}}
+{{-       $_ := unset $env $key -}}
+{{-     end -}}
+{{-   end -}}
+{{- else if and (eq (toString (get $env "GIT_CONFIG_COUNT")) (len $gitConfig | toString)) (eq (toString (get $env "GIT_CONFIG_KEY_0")) "credential.https://github.com.helper") -}}
+{{-   $changed = true -}}
+{{-   $_ := unset $env "GIT_CONFIG_COUNT" -}}
+{{-   range $i, $_ := $gitConfig -}}
+{{-     $_ := unset $env (printf "GIT_CONFIG_KEY_%d" $i) -}}
+{{-     $_ := unset $env (printf "GIT_CONFIG_VALUE_%d" $i) -}}
+{{-   end -}}
 {{- end -}}
-{{- $changed := false -}}
 {{- range $key, $value := $wanted -}}
 {{-   if not (and (hasKey $env $key) (eq (toString (get $env $key)) $value)) -}}
 {{-     $changed = true -}}
 {{-     $_ := set $env $key $value -}}
 {{-   end -}}
 {{- end -}}
-{{- /* Switching automation_git off removes only the git entries this file wrote. */ -}}
-{{- if and $ownsGitConfig (not (get . "automation_git")) -}}
-{{-   $changed = true -}}
-{{-   $_ := unset $env "GIT_CONFIG_COUNT" -}}
-{{-   range $i, $entry := $gitConfig -}}
-{{-     $_ := unset $env (printf "GIT_CONFIG_KEY_%d" $i) -}}
-{{-     $_ := unset $env (printf "GIT_CONFIG_VALUE_%d" $i) -}}
-{{-   end -}}
-{{- end -}}
-{{- /* Re-serializing sorts keys; keep Claude's own formatting when nothing needs to change. */ -}}
 {{- if $changed -}}
 {{-   if $env -}}{{- $_ := set $settings "env" $env -}}{{- else -}}{{- $_ := unset $settings "env" -}}{{- end -}}
 {{ toPrettyJson $settings -}}

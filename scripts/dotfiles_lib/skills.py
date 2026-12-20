@@ -13,7 +13,7 @@ import shutil
 import tempfile
 import time
 
-from .common import Stop, run
+from .common import Stop, capture, run
 
 NAME = re.compile(r'[a-z0-9][a-z0-9._-]*')
 REPO = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+')
@@ -23,10 +23,10 @@ NOT_SKILLS = {'synced'}
 
 
 def load(args):
-    raw = run(['chezmoi', '--source', args.repo, '--destination', args.target, '--config', args.config,
-               '--no-tty', 'execute-template',
-               '{{ dict "skills" .skills "skills_kept" (get . "skills_kept") | toJson }}'],
-              stage='skills configuration')
+    raw = capture(['chezmoi', '--source', args.repo, '--destination', args.target, '--config', args.config,
+                   '--no-tty', 'execute-template',
+                   '{{ dict "skills" .skills "skills_kept" (get . "skills_kept") | toJson }}'],
+                  stage='skills configuration')
     payload = json.loads(raw)
     manifest = payload['skills']
     if not isinstance(manifest, dict):

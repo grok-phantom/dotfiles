@@ -104,33 +104,5 @@ sshproxy-tunnel() {
 
   sshproxy -N "$@"
 }
-
-# Run a command direct by default, or through the proxy with DOTFILES_PROXY_MODE=on.
-dotfiles_proxy_mode() {
-  local name="$1"
-  shift
-  case "${DOTFILES_PROXY_MODE:-off}" in
-    off|none|direct)
-      noproxy "$name" "$@"
-      ;;
-    on|proxy)
-      withproxy "$name" "$@"
-      ;;
-    *)
-      echo "${name}: invalid DOTFILES_PROXY_MODE=${DOTFILES_PROXY_MODE}" >&2
-      echo "expected one of: on, proxy, off, none, direct" >&2
-      return 2
-      ;;
-  esac
-}
-
-if command -v chezmoi >/dev/null 2>&1; then
-  chezmoi() { dotfiles_proxy_mode chezmoi "$@"; }
-fi
-{{- if eq .chezmoi.os "darwin" }}
-if command -v brew >/dev/null 2>&1; then
-  brew() { dotfiles_proxy_mode brew "$@"; }
-fi
-{{- end }}
 {{- end }}
 {{- /* vim: set filetype=zsh: */}}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Store or rotate the 1Password service account token that op-automation reads. See docs/mcp.md.
+# Store or rotate the 1Password service account token that op-automation reads. See docs/agents.md.
 #
 #   op-automation-store [--file|--cred] 'op://<vault>/<service account item>/credential'
 #

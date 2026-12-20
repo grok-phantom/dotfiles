@@ -82,15 +82,14 @@ class LinuxTests(base.Fixture):
                 module.check('full', apt=True)
             run.assert_not_called()
 
-    def test_apt_interactive_keeps_sudo_on_terminal(self):
+    def test_apt_uses_sudo_directly_on_terminal(self):
         from types import SimpleNamespace
-        data = dict(packages={'linux':{'apt':['git','zsh']}},osid='linux-ubuntu',sudo=True)
-        args = SimpleNamespace(action='install',manager='apt',yes=True,interactive=True)
-        with patch.object(base.SOFTWARE,'package_data',return_value=data), \
-             patch.object(base.SOFTWARE.shutil,'which',return_value='/mock/apt-get'), \
-             patch.object(base.SOFTWARE,'run',return_value=b'') as run:
-            base.SOFTWARE.packages(args,['Linux','x86_64'])
+        data = dict(packages={'linux': {'apt': ['git', 'zsh']}})
+        args = SimpleNamespace(action='install', manager='apt')
+        with patch.object(base.SOFTWARE, 'package_data', return_value=data), \
+             patch.object(base.SOFTWARE.shutil, 'which', return_value='/mock/apt-get'), \
+             patch.object(base.SOFTWARE, 'run') as run:
+            base.SOFTWARE.packages(args, ['Linux', 'x86_64'])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
-            ['sudo','true'], ['sudo','apt-get','update'],
-            ['sudo','apt-get','install','-y','--no-upgrade','git','zsh']])
-        self.assertTrue(all(c.kwargs['interactive'] for c in run.call_args_list))
+            ['sudo', 'apt-get', 'update'],
+            ['sudo', 'apt-get', 'install', '-y', '--no-upgrade', 'git', 'zsh']])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit software maintenance, separate from configuration updates (Python 3.9+)."""
+"""Software maintenance, separate from chezmoi config (Python 3.9+)."""
 import argparse
 import hashlib
 import json
@@ -10,18 +10,17 @@ import shutil
 import sys
 import tempfile
 
-
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dotfiles_lib import common
-from dotfiles_lib.common import Stop, run
+from dotfiles_lib.common import Stop, capture, run
 from dotfiles_lib import skills
 
 
 def download(url, destination, expected):
     if not url.startswith('https://') or len(expected) != 64:
         raise Stop('Invalid pinned HTTPS asset or SHA-256')
-    run(['curl', '--fail', '--show-error', '--silent', '--location', '--proto', '=https',
+    run(['curl', '--fail', '--show-error', '--location', '--proto', '=https',
          '--proto-redir', '=https', '--connect-timeout', '15', '--max-time', '600',
          '--output', destination, url], stage='Miniforge download')
     with open(destination, 'rb') as stream:
@@ -46,15 +45,13 @@ def miniforge(args, machine):
     marker = prefix / '.dotfiles-installer-sha256'
     installed = conda.is_file() and os.access(conda, os.X_OK)
     matching = installed and marker.is_file() and marker.read_text().strip() == asset['sha256']
-    print(f"Miniforge {lock['version']} / {key}: {'already installed by this tool' if matching else 'update' if installed else 'install'}")
+    print(f"Miniforge {lock['version']} / {key}: {'up to date' if matching else 'update' if installed else 'install'}")
     if args.action == 'plan':
-        print('Only the pinned base distribution is managed; environments and conda package upgrades are separate.')
         return
     if args.action == 'verify':
         if not matching:
-            raise Stop('Installer marker missing/different; use plan. This is not an audit of every conda package')
+            raise Stop('Installer marker missing/different; run miniforge apply')
         run([conda, '--version'], stage='Miniforge verify')
-        print('Installer marker and conda executable verified.')
         return
     if args.action != 'apply':
         raise Stop('Miniforge supports plan, apply, verify')
@@ -63,23 +60,20 @@ def miniforge(args, machine):
         return
     if prefix.exists() and not installed:
         raise Stop('Miniforge prefix exists but is not a supported installation; inspect it manually')
-    if installed and not args.update_existing:
-        raise Stop('Updating an existing base requires --update-existing; export environments/back up first')
     with tempfile.TemporaryDirectory(prefix='miniforge-download-') as directory:
         installer = Path(directory) / 'installer.sh'
         download(asset['url'], installer, asset['sha256'])
         prefix.parent.mkdir(parents=True, exist_ok=True)
-        print('Running Miniforge installer...', flush=True)
         run(['bash', installer, '-b', '-p', prefix] + (['-u'] if installed else []), stage='Miniforge install')
         run([conda, '--version'], stage='Miniforge verify')
         marker.write_text(asset['sha256'] + '\n')
-    print('Pinned Miniforge base installed and executable checked; shell init was not modified.')
 
 
 def package_data(args):
-    data = run(['chezmoi', '--source', args.repo, '--destination', args.target,
-                '--config', args.config, '--no-tty', 'execute-template',
-                '{{ dict "packages" .packages "homebrew" (get . "homebrew") "sudo" (get . "sudo") "osid" (get . "osid") "exclude" (get . "package_cask_exclude") | toJson }}'], stage='software configuration')
+    data = capture(['chezmoi', '--source', args.repo, '--destination', args.target,
+                    '--config', args.config, '--no-tty', 'execute-template',
+                    '{{ dict "packages" .packages "exclude" (get . "package_cask_exclude") | toJson }}'],
+                   stage='software configuration')
     return json.loads(data)
 
 
@@ -98,23 +92,18 @@ def packages(args, machine):
         raise Stop('Packages support plan, install, upgrade, verify')
     data = package_data(args)
     key = 'darwin' if machine[0] == 'Darwin' else 'linux'
-    packages = data['packages'][key]
+    pkg = data['packages'][key]
     env = dict(os.environ, HOMEBREW_NO_AUTO_UPDATE='1', HOMEBREW_NO_INSTALL_CLEANUP='1',
                HOMEBREW_BUNDLE_NO_UPGRADE='1')
     if args.manager == 'brew':
-        if not data['homebrew']:
-            raise Stop('Homebrew disabled in local data; enable it explicitly to use this component')
         brew = shutil.which('brew')
         if not brew:
-            raise Stop('Homebrew is not installed; bootstrap manually from its official instructions')
-        brews = packages['brews']
-        content = ''.join('brew ' + json.dumps(x) + '\n' for x in brews)
+            raise Stop('Homebrew is not installed')
+        content = ''.join('brew ' + json.dumps(x) + '\n' for x in pkg['brews'])
         if key == 'darwin':
-            content += ''.join('cask ' + json.dumps(x) + '\n' for x in selected_casks(packages, data))
+            content += ''.join('cask ' + json.dumps(x) + '\n' for x in selected_casks(pkg, data))
         print(content, end='')
         if args.action == 'plan':
-            print('install: bundle --no-upgrade; upgrade: brew update then bundle --upgrade.')
-            print('This is an inventory plan, not a version lock. Dependencies may change during install.')
             return
         with tempfile.TemporaryDirectory(prefix='dotfiles-packages-') as directory:
             brewfile = Path(directory) / 'Brewfile'
@@ -123,46 +112,26 @@ def packages(args, machine):
                 run([brew, 'bundle', 'check', '--no-upgrade', '--file=' + str(brewfile)], env=env, stage='Homebrew verify')
             else:
                 if args.action == 'upgrade':
-                    print('Running Homebrew index update...', flush=True)
                     run([brew, 'update'], env=env, stage='Homebrew update')
-                print('Running Homebrew '+args.action+'...', flush=True)
-                try:
-                    run([brew, 'bundle', 'install', '--upgrade' if args.action == 'upgrade' else '--no-upgrade',
-                         '--file=' + str(brewfile)], env=env, stage='Homebrew '+args.action,
-                        interactive=args.interactive)
-                except Stop as error:
-                    if args.interactive:
-                        raise
-                    # Detached runs have no terminal, so casks that ask for an admin password fail here.
-                    raise Stop(str(error) + '. If a cask needs an admin password, rerun with --interactive') from error
+                run([brew, 'bundle', 'install', '--upgrade' if args.action == 'upgrade' else '--no-upgrade',
+                     '--file=' + str(brewfile)], env=env, stage='Homebrew ' + args.action)
                 run([brew, 'bundle', 'check', '--no-upgrade', '--file=' + str(brewfile)], env=env, stage='Homebrew verify')
     else:
-        if machine[0] != 'Linux' or data['osid'] not in ('linux-debian', 'linux-raspbian', 'linux-pop', 'linux-ubuntu'):
-            raise Stop('apt component requires a supported Debian-family Linux host')
-        names = packages['apt']
-        if not shutil.which('apt-get'):
-            raise Stop('apt-get is unavailable')
+        if machine[0] != 'Linux' or not shutil.which('apt-get'):
+            raise Stop('apt component requires Linux with apt-get')
+        names = pkg['apt']
         print('Managed apt packages: ' + ' '.join(names))
         if args.action == 'plan':
-            print('Install simulation (using current local package metadata):')
-            sys.stdout.buffer.write(run(['apt-get', '--simulate', 'install', '--no-upgrade', *names], stage='apt plan'))
+            run(['apt-get', '--simulate', 'install', '--no-upgrade', *names], stage='apt plan')
             return
         if args.action == 'verify':
             for name in names:
-                if run(['dpkg-query', '-W', '-f=${db:Status-Status}', name], stage='apt verify').strip() != b'installed':
-                    raise Stop('A managed apt package is not installed')
+                if capture(['dpkg-query', '-W', '-f=${db:Status-Status}', name], stage='apt verify').strip() != b'installed':
+                    raise Stop(f'apt package not installed: {name}')
             return
-        if not data['sudo']:
-            raise Stop('apt install/upgrade requires local data.sudo=true')
-        interactive = getattr(args, 'interactive', False)
-        sudo = ['sudo'] + ([] if interactive else ['-n'])
-        run(sudo + ['true'], stage='apt permission check', interactive=interactive)
-        print('Running apt index update...', flush=True)
-        run(sudo + ['apt-get', 'update'], stage='apt update', interactive=interactive)
-        print('Running apt '+args.action+'...', flush=True)
-        run(sudo + ['apt-get', 'install', '-y',
-             '--only-upgrade' if args.action == 'upgrade' else '--no-upgrade', *names], stage='apt '+args.action, interactive=interactive)
-    print('Selected package operation completed. No OS-wide upgrade, cleanup, shell or group changes were requested.')
+        run(['sudo', 'apt-get', 'update'], stage='apt update')
+        run(['sudo', 'apt-get', 'install', '-y',
+             '--only-upgrade' if args.action == 'upgrade' else '--no-upgrade', *names], stage='apt ' + args.action)
 
 
 def main():
@@ -171,25 +140,18 @@ def main():
     parser.add_argument('action', nargs='?', default='plan', choices=['plan', 'apply', 'install', 'upgrade', 'verify', 'audit'])
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--target', type=Path, default=Path.home())
-    parser.add_argument('--config', type=Path, default=Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'chezmoi/chezmoi.toml')
-    parser.add_argument('--profile', choices=['core', 'full'], default='full')
+    parser.add_argument('--config', type=Path, default=Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'chezmoi/chezmoi.toml')
     parser.add_argument('--manager', choices=['brew', 'apt'], default='brew')
+    parser.add_argument('--profile', choices=['core', 'full'], help=argparse.SUPPRESS)
     parser.add_argument('--yes', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--update-existing', action='store_true')
-    parser.add_argument('--interactive', action='store_true',
-                        help='Attach package install/upgrade to this terminal so Homebrew casks or apt sudo can prompt')
+    parser.add_argument('--update-existing', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--interactive', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         args.repo = args.repo.resolve()
         args.target = args.target.resolve()
         args.config = args.config.resolve()
         machine = common.host()
-        if args.profile != 'full' and args.component != 'skills':
-            raise Stop('Software components require --profile full; core never installs or upgrades software')
-        if os.geteuid() == 0:
-            raise Stop('Run as the target user; apt uses an explicit sudo step')
-        if not args.target.is_dir() or not os.access(args.target, os.W_OK):
-            raise Stop('Target home must exist and be writable')
         if args.component == 'miniforge':
             miniforge(args, machine)
         elif args.component == 'skills':
@@ -199,7 +161,7 @@ def main():
                 raise Stop('Package managers affect the current host; --target is not a software sandbox')
             packages(args, machine)
     except KeyboardInterrupt:
-        print('Interrupted: active subprocesses stopped; completed changes are not rolled back.', file=sys.stderr)
+        print('Interrupted.', file=sys.stderr)
         return 130
     except (Stop, OSError, ValueError, KeyError) as error:
         print('Stopped: ' + str(error), file=sys.stderr)

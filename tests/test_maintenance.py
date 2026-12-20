@@ -107,24 +107,23 @@ class LocalChoicesTests(base.Fixture):
         self.assertTrue(empty_raw.endswith('\n'))
         self.assertFalse(empty_raw.endswith('\n\n'))
         self.assertEqual(json.loads(empty_raw), {})
-        # Manual or mixed GIT_CONFIG_* entries are preserved when off and rejected when on.
+        # Turning automation_git on replaces any existing GIT_CONFIG_* entries cleanly;
+        # turning it off removes the managed 6-entry block while leaving unrelated keys alone.
         cases = [
-            '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}',
-            '{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"credential.https://github.com.helper","GIT_CONFIG_VALUE_0":"manual"}}',
-            json.dumps({'env': dict(merged['env'], GIT_CONFIG_GLOBAL='/tmp/custom.gitconfig')}),
+            ('{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}',
+             {'env': {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.pager', 'GIT_CONFIG_VALUE_0': 'cat'}}),
+            ('{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"credential.https://github.com.helper","GIT_CONFIG_VALUE_0":"manual"}}',
+             {'env': {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'credential.https://github.com.helper', 'GIT_CONFIG_VALUE_0': 'manual'}}),
+            (json.dumps({'env': dict(merged['env'], GIT_CONFIG_GLOBAL='/tmp/custom.gitconfig')}),
+             {'env': {'GIT_CONFIG_GLOBAL': '/tmp/custom.gitconfig', 'KEEP': '1'}}),
         ]
-        for manual in cases:
+        for manual, expected_off in cases:
             with self.subTest(manual=manual[:60]):
                 kept = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': False}, manual))
-                self.assertEqual(kept, json.loads(manual))
-                self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, skip_externals=True,
-                                                                 claude_proxy=False, automation_git=True)}))
-                (self.target/'.claude').mkdir(exist_ok=True)
-                (self.target/'.claude/settings.json').write_text(manual)
-                res = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
-                                '--persistent-state', self.root/'state', '--cache', self.root/'cache',
-                                '--refresh-externals=never', 'cat', self.target/'.claude/settings.json'], okay=False)
-                self.assertIn('manual GIT_CONFIG_*', res.stderr)
+                self.assertEqual(kept, expected_off)
+                replaced = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': True}, manual))
+                self.assertEqual(replaced['env']['GIT_CONFIG_COUNT'], '6')
+                self.assertNotIn('GIT_CONFIG_GLOBAL', replaced['env'])
 
     def test_full_shell_does_not_load_removed_tldr_plugin(self):
         rendered = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,
@@ -175,8 +174,7 @@ class LocalChoicesTests(base.Fixture):
         script.unlink()
         self.assertEqual(self.cmd(command).stdout.strip(), 'hook')
 
-    def test_proxy_wrappers_survive_shell_snapshot_without_underscore_functions(self):
-        # Claude Code's shell snapshot keeps chezmoi()/brew() but drops _-prefixed functions.
+    def test_proxy_helpers_work_without_wrapping_brew_or_chezmoi(self):
         rendered = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,
                     '--config', self.config, '--override-data',
                     '{"proxy_host":"127.0.0.1","proxy_http_port":"18080","proxy_socks_port":"18081"}',
@@ -189,8 +187,9 @@ class LocalChoicesTests(base.Fixture):
         (fake/'chezmoi').chmod(0o755)
         env = dict(self.env, PATH=os.pathsep.join([str(fake), self.env.get('PATH', os.defpath)]))
         output = self.cmd(['zsh', '-f', '-c', f'source {proxy}; unfunction -m "_*" 2>/dev/null; '
-                           'chezmoi; DOTFILES_PROXY_MODE=on chezmoi'], env=env).stdout.split()
-        self.assertEqual(output, ['direct', 'http://127.0.0.1:18080'])
+                           'whence -w chezmoi; proxyon; print -r -- "$HTTPS_PROXY"; proxyoff; '
+                           'print -r -- "${HTTPS_PROXY:-off}"; withproxy printenv HTTPS_PROXY'], env=env).stdout.splitlines()
+        self.assertEqual(output, ['chezmoi: command', 'http://127.0.0.1:18080', 'off', 'http://127.0.0.1:18080'])
 
 
 class CaskChoicesTests(unittest.TestCase):
@@ -211,8 +210,8 @@ class CommandErrorTests(base.Fixture):
         return [sys.executable, '-c', "import sys; print('package reason', file=sys.stderr); sys.exit(9)"]
 
     def test_failure_surfaces_stage_and_stderr_directly(self):
-        with self.assertRaises(base.UPDATE.Stop) as result:
-            base.UPDATE.run(self.command(), stage='Homebrew install')
+        with self.assertRaises(base.SOFTWARE.Stop) as result:
+            base.SOFTWARE.capture(self.command(), stage='Homebrew install')
         self.assertIn('Homebrew install', str(result.exception))
         self.assertIn('package reason', str(result.exception))
 
