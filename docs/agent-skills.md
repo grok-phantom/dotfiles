@@ -25,8 +25,8 @@ Claude Code 和 Codex 共用一份 skill：正本在 `~/.agents/skills/<name>`�
 
 ```sh
 ./scripts/software skills plan            # 看 install 会清理什么、安装什么，不改动
-./scripts/software skills install --yes   # 清理 retired/codex_only，装齐 upstream，再校验
-./scripts/software skills upgrade --yes   # 用官方安装器更新所有 upstream skill
+./scripts/software skills install         # 清理 retired/codex_only，装齐 upstream，再校验
+./scripts/software skills upgrade         # 用官方安装器更新所有 upstream skill
 ./scripts/software skills verify          # 有缺失、残留或断链时返回非零
 ./scripts/software skills audit           # verify 的内容，加上清单外的 skill
 ```

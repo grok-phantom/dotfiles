@@ -228,16 +228,12 @@ def run_skills(args, machine):
         print('Skills match skills.yaml.')
         return
     if args.action == 'upgrade':
-        if not args.yes:
-            raise Stop('Skills upgrade requires --yes')
         command, env = installer(manifest, args)
         print('Updating upstream skills...', flush=True)
-        run(command + ['update', '-g', '-y'], env=env, stage='skills update', diagnostic_output=True)
+        run(command + ['update', '-g', '-y'], env=env, stage='skills update')
         print('Upstream skills updated; local skills change only through this repository.')
         return
-    dry_run = args.action == 'plan' or not args.yes
-    if args.action == 'install' and not args.yes:
-        raise Stop('Skills install requires --yes')
+    dry_run = args.action == 'plan'
     print('Cleanup:' if not dry_run else 'Cleanup (plan):')
     entries, backup = plan_changes(manifest, home, system, dry_run)
     lock = home.lock()
@@ -250,7 +246,7 @@ def run_skills(args, machine):
             continue
         command, env = installer(manifest, args)
         run(command + ['add', entry['repo'], '-g', '-y', '-s', *selected, '-a', *AGENTS], env=env,
-            stage='skills add ' + entry['repo'], diagnostic_output=True)
+            stage='skills add ' + entry['repo'])
     if dry_run:
         print('Plan only. Moved copies go to ~/.local/state/dotfiles/skills-backup/<time>/.')
         return

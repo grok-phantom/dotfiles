@@ -10,7 +10,7 @@
 
 | 功能 | 当前提供的行为 | 主要源码 / 使用说明 |
 | --- | --- | --- |
-| 配置更新 | 原生 `chezmoi` 薄封装：status / diff / fetch / apply (`--dry-run` / `--pull`) / verify；默认与直接 `chezmoi` 一致 | [scripts/dotfiles](../scripts/dotfiles)、[README](../README.md#更新入口) |
+| 配置更新 | 原生 `chezmoi` 薄封装：status / diff / fetch / apply (`--dry-run` / `--pull`) / verify；默认与直接 `chezmoi` 一致 | [scripts/dotfiles](../scripts/dotfiles)、[README](../README.md#日常更新) |
 | 软件维护 | Homebrew / apt 清单安装、升级、检查；独立的 Miniforge 安装与校验；agent skills | [scripts/software](../scripts/software)、[软件清单](../home/.chezmoidata/packages.yaml) |
 | 外部资源 | 固定 commit 和 SHA-256 的插件、主题、字体；`full` 默认包含，`--no-externals` 跳过 | [外部声明](../home/.chezmoiexternal.toml.tmpl)、[依赖锁](../locks/README.md) |
 | Shell | Zsh、共享命令历史、命令提示、vi 模式、目录跳转、可选历史搜索、代理函数 | [Zsh 入口](../home/dot_zshrc.tmpl)、[shell 模块](../home/private_dot_config/zsh/conf.d)、[命令速查](commands.md#shell-日常操作) |
@@ -27,7 +27,7 @@
 | MCP 服务 | MCP 的约定与 1Password 服务账号（`op-automation`）；飞书和飞书项目由常驻 Linux 服务器的 `lark-cli-mcp` 经 SSH 提供 | [说明](mcp.md)、[op-automation](../home/bin/executable_op-automation)、[op-automation-store](../home/bin/executable_op-automation-store) |
 | macOS 偏好 | Karabiner 指定键盘映射；独立手动系统偏好脚本 | [Karabiner](../home/private_dot_config/private_karabiner/private_karabiner.json)、[macOS 脚本](../scripts/manual/macos-defaults.sh) |
 | 开发小工具 | JSON 格式化、TCP 监听检查、HTTP 文件服务、直连/代理比较 | [命令速查](commands.md#开发小工具) |
-| 验证与维护 | 本地隔离测试、缓存集成、运行时检查、终端检查、CI、秘密扫描、Dependabot | [测试说明](testing.md)、[分支维护](branches.md) |
+| 验证与维护 | 本地隔离测试、缓存集成、运行时检查、终端检查、CI、秘密扫描、Dependabot | [测试说明](testing.md) |
 
 ## 平台与 profile
 
@@ -129,6 +129,6 @@ Homebrew/apt 的安装与升级分开，版本不锁定；Miniforge 安装器固
 Claude Code 不在清单中，用官方安装命令（`curl -fsSL https://claude.ai/install.sh | bash`）
 安装到 `~/.local/bin` 并自行更新。
 
-`scripts/test all` 运行 unit + static；cached-externals、runtime、终端检查、
-VM 验收是其他独立范围。CI 在 Linux/macOS 运行离线套件，另有 Gitleaks 秘密扫描
-和每月 GitHub Actions Dependabot 更新；详情见[测试说明](testing.md)。
+`scripts/test all` 运行 unit + static；cached-externals、runtime 和终端检查是独立范围。
+CI 在 Linux/macOS 运行离线套件，另有 Gitleaks 秘密扫描和每月 GitHub Actions
+Dependabot 更新；详情见[测试说明](testing.md)。

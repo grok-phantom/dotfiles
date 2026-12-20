@@ -200,7 +200,7 @@ class UpdateTests(Fixture):
         args = types.SimpleNamespace(command='apply', repo=self.repo, target=self.target, config=self.config,
                                      profile=None, no_externals=False, dry_run=False, pull=False,
                                      state=self.root/'state.boltdb', cache=self.root/'cache',
-                                     remote='origin', branch='main', diagnostic_dir=None)
+                                     remote='origin', branch='main')
         with patch.object(UPDATE.os, 'geteuid', return_value=0):
             with self.assertRaisesRegex(UPDATE.Stop, 'without sudo'):
                 UPDATE.dispatch(args)
@@ -275,15 +275,16 @@ echo installed >> "$TEST_ROOT/install-log"
         self.software('miniforge', 'apply', '--profile', 'core', '--yes', okay=False)
         self.assertFalse((self.root/'unexpected').exists())
 
-    def test_skills_allowed_on_core_and_read_only_on_dirty_tree(self):
+    def test_skills_allowed_on_core_and_dirty_tree_does_not_block_software(self):
         shutil.copy(ROOT/'home/.chezmoidata/skills.yaml', self.repo/'home/.chezmoidata/skills.yaml')
         self.commit()
+        self.fake_download()
         (self.repo/'home/dot_probe').write_text('dirty\n')
         self.software('skills', 'plan', '--profile', 'core')
         self.software('skills', 'audit', '--profile', 'core')
         self.software('miniforge', 'plan')
-        self.assertIn('Dirty source', self.software('miniforge', 'apply', '--yes', okay=False).stderr)
-        self.assertIn('Dirty source', self.software('skills', 'install', '--yes', okay=False).stderr)
+        self.software('miniforge', 'apply')
+        self.assertTrue((self.target/'opt/miniforge3/bin/conda').is_file())
 
     def test_default_python_does_not_write_source_bytecode(self):
         scripts = self.repo/'scripts'

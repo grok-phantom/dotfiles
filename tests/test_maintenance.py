@@ -1,4 +1,4 @@
-"""Migration and diagnostics regressions, using synthetic local data only."""
+"""Migration and error-surfacing regressions, using synthetic local data only."""
 from contextlib import redirect_stdout
 import io
 import json
@@ -206,42 +206,15 @@ class CaskChoicesTests(unittest.TestCase):
                 base.SOFTWARE.selected_casks(self.packages, data)
 
 
-class DiagnosticTests(base.Fixture):
+class CommandErrorTests(base.Fixture):
     def command(self):
-        return [sys.executable,'-c',"import sys; print('synthetic-secret'); print('package reason', file=sys.stderr); sys.exit(9)"]
+        return [sys.executable, '-c', "import sys; print('package reason', file=sys.stderr); sys.exit(9)"]
 
-    def test_default_failure_names_stage_without_output(self):
+    def test_failure_surfaces_stage_and_stderr_directly(self):
         with self.assertRaises(base.UPDATE.Stop) as result:
-            base.UPDATE.run(self.command(), stage='Homebrew install', diagnostic_output=True)
+            base.UPDATE.run(self.command(), stage='Homebrew install')
         self.assertIn('Homebrew install', str(result.exception))
-        self.assertNotIn('synthetic-secret', str(result.exception))
-        self.assertIsNone(base.UPDATE.common._diagnostics)
-
-    def test_opt_in_log_is_private_and_only_eligible_output_is_recorded(self):
-        directory = self.root/'diagnostic'
-        with base.UPDATE.diagnostic_session(directory, self.repo):
-            with self.assertRaises(base.UPDATE.Stop):
-                base.UPDATE.run(self.command(), stage='configuration dump')
-            self.assertNotIn('synthetic-secret', (directory/'commands.log').read_text())
-            with self.assertRaises(base.UPDATE.Stop):
-                base.UPDATE.run(self.command(), stage='Homebrew install', diagnostic_output=True)
-        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE((directory/'commands.log').stat().st_mode), 0o600)
-        self.assertIn('package reason', (directory/'commands.log').read_text())
-        self.assertIsNone(base.UPDATE.common._diagnostics)
-
-    def test_existing_directory_and_source_destination_refused(self):
-        for destination in (self.repo/'diagnostics', self.root):
-            with self.assertRaises((base.UPDATE.Stop, FileExistsError)):
-                with base.UPDATE.diagnostic_session(destination, self.repo):
-                    self.fail('Unsafe diagnostic destination accepted')
-
-    def test_cli_opt_in_metadata_does_not_log_rendered_configuration(self):
-        result = self.cli('status','--diagnostic-dir',self.root/'diagnostic')
-        log = (self.root/'diagnostic/commands.log').read_text()
-        self.assertIn('configuration status',log)
-        self.assertNotIn('before',log)
-        self.assertNotIn('stderr:',log)
+        self.assertIn('package reason', str(result.exception))
 
 
 class SoftwareIntegrationTests(base.Fixture):
@@ -289,14 +262,11 @@ class SoftwareIntegrationTests(base.Fixture):
         self.assertIn('brew "fzf"', result.stdout)
         self.assertNotIn('cask "ghostty"', result.stdout)
 
-    def test_package_failure_default_redacted_and_opt_in_private(self):
-        self.mock('brew', 'echo synthetic-secret >&2\nexit 9\n')
-        result = self.software('packages','install','--yes',okay=False)
-        self.assertIn('Homebrew install',result.stderr)
-        self.assertNotIn('synthetic-secret',result.stdout+result.stderr)
-        result = self.software('packages','install','--yes','--diagnostic-dir',self.root/'optin',okay=False)
-        self.assertNotIn('synthetic-secret',result.stdout+result.stderr)
-        self.assertIn('synthetic-secret',(self.root/'optin/commands.log').read_text())
+    def test_package_failure_surfaces_stderr_directly(self):
+        self.mock('brew', 'echo brew-boom >&2\nexit 9\n')
+        result = self.software('packages', 'install', okay=False)
+        self.assertIn('Homebrew install', result.stderr)
+        self.assertIn('brew-boom', result.stderr)
 
 
 class RuntimeBoundaryTests(base.Fixture):

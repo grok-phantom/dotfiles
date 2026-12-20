@@ -126,7 +126,7 @@ apt 使用 Ubuntu 软件源中的包。部分条目在 universe；先由管理�
 审查后可显式安装：
 
 ```sh
-./scripts/software packages install --manager apt --yes --interactive
+./scripts/software packages install --manager apt --interactive
 ./scripts/software packages verify --manager apt
 ```
 
@@ -143,8 +143,7 @@ ephemeral 主机初始化仍强制关闭 Homebrew。仓库不会安装 Homebrew 
 ```sh
 eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
 ./scripts/software packages plan
-# 审查清单后才执行：
-./scripts/software packages install --yes
+./scripts/software packages install
 ```
 
 Linux Homebrew 清单包含基础 CLI，仍需操作系统提供 SSH、编译环境和系统库。
@@ -174,10 +173,7 @@ Miniforge 可选，不是使用 Zsh 或系统 Python 的前置条件。
 
 ## 验收边界
 
-从空 Ubuntu 镜像安装和运行的可重复流程见 [Docker 安装验证](linux-docker.md)。
-该流程会实际安装 apt 软件并执行终端工具，与只读预检和模板测试分开。
-
-`check-linux` 只检查指定系统、命令前置条件和可选 apt 依赖模拟，不代替整机验收。
+`check-linux` 只检查指定系统、命令前置条件和可选 apt 依赖模拟。
 CI 在 Ubuntu 26.04 和 24.04 x86_64 上运行离线测试及 apt 模拟；不安装整份软件清单，不测试真实 SSH 或桌面。
 本机的 shell、Vim、Tmux、代理、agent 登录和远程会话需在目标机器逐项确认。
 有已下载的锁定缓存时，可运行 `./scripts/test runtime --cache /path/to/cache`，

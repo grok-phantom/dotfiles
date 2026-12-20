@@ -149,11 +149,14 @@ class SkillsTests(unittest.TestCase):
         self.assertTrue(all(kw['env']['HOME'] == str(self.target) for _, kw in calls))
         self.assertFalse(any('Owner/Mac' in c for c in commands))
 
-    def test_install_and_upgrade_require_yes(self):
-        for action in ('install', 'upgrade'):
-            calls, _, error = self.run_action(action, manifest(), yes=False)
-            self.assertEqual(calls, [])
-            self.assertIn('--yes', str(error))
+    def test_install_and_upgrade_work_without_yes(self):
+        calls, _, _ = self.run_action('upgrade', manifest(), yes=False)
+        self.assertEqual([c for c, _ in calls], [['/usr/bin/npx', '-y', 'skills@1.10.1', 'update', '-g', '-y']])
+        self.skill('old')
+        calls, _, error = self.run_action('install', manifest(), yes=False)
+        self.assertIsNotNone(error)  # mocked installer adds nothing, so verify still fails
+        self.assertTrue(any('add' in c for c, _ in calls))
+        self.assertFalse((self.home.agents/'old').exists())
 
 
 if __name__ == '__main__':

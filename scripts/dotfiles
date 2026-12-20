@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dotfiles_lib import common
-from dotfiles_lib.common import Stop, run, host, diagnostic_session
+from dotfiles_lib.common import Stop, run, host
 
 
 class Dotfiles:
@@ -111,11 +111,9 @@ def main():
     parser.add_argument('--pull', action='store_true', help='Fast-forward HEAD to FETCH_HEAD before apply')
     parser.add_argument('--remote', default='origin')
     parser.add_argument('--branch', default='main')
-    parser.add_argument('--diagnostic-dir', type=Path, help='New private directory outside repo; output is never logged')
     args = parser.parse_args()
     try:
-        with diagnostic_session(args.diagnostic_dir, args.repo):
-            return dispatch(args)
+        return dispatch(args)
     except KeyboardInterrupt:
         print('Interrupted: active subprocesses stopped; completed changes are not rolled back.', file=sys.stderr)
         return 130

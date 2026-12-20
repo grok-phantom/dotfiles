@@ -26,7 +26,6 @@
 | `--repo` / `--target` | 当前脚本所在仓库 / 当前用户 home |
 | `--config` | `$XDG_CONFIG_HOME/chezmoi/chezmoi.toml`，XDG 未设置时在 `~/.config/` |
 | `--state` / `--cache` | 可选的隔离 chezmoi 状态文件与缓存目录 |
-| `--diagnostic-dir` | 仓库外尚不存在的私有诊断目录 |
 
 `Makefile` 也提供 `make status`、`make diff`、`make apply`、`make verify` 和 `make test`。
 回退方法见 [README](../README.md#升级锁与回退)。不会执行 `.chezmoiscripts`。
@@ -34,30 +33,30 @@
 ## 软件维护
 
 packages 和 Miniforge 只接受 full；`skills` 可在 `core` 和 `full` 下运行。
-`plan`、`verify`、`audit` 允许在脏工作区只读执行；`install`、`upgrade`、`apply` 要求 clean source。
+所有动作默认 `plan`（只读）；写入动作不再要求 `--yes` 或干净 Git 工作区（保留 `--yes` 作为兼容参数）。
 package 操作针对真实主机，`--target` 不是包管理器沙箱。
 
 | 命令 | 行为 |
 | --- | --- |
 | `./scripts/software packages plan` | 列出 Homebrew 清单和动作，不锁定包版本 |
-| `./scripts/software packages install --yes` | 安装缺失包，不主动升级已安装清单项；依赖仍可能变化 |
-| `./scripts/software packages upgrade --yes` | 更新 Homebrew 索引并升级清单项 |
+| `./scripts/software packages install` | 安装缺失包，不主动升级已安装清单项；依赖仍可能变化 |
+| `./scripts/software packages upgrade` | 更新 Homebrew 索引并升级清单项 |
 | `./scripts/software packages verify` | 检查所选包是否安装 |
 | `./scripts/software packages plan --manager apt` | 支持的 Debian 系统用当前本地索引模拟安装 |
-| `./scripts/software packages install --manager apt --yes` | 需要本机 sudo 开关；加 `--interactive` 可输入 sudo 密码，否则需 `sudo -n`；upgrade 同理 |
+| `./scripts/software packages install --manager apt` | 需要本机 sudo 开关；加 `--interactive` 可输入 sudo 密码，否则需 `sudo -n`；upgrade 同理 |
 | `./scripts/software miniforge plan` | 显示固定版本和安装/更新状态 |
-| `./scripts/software miniforge apply --yes` | 下载、核验 SHA-256 后安装；已有匹配标记时跳过重装 |
-| `./scripts/software miniforge apply --yes --update-existing` | 明确允许更新已有 base；先自行备份环境 |
+| `./scripts/software miniforge apply` | 下载、核验 SHA-256 后安装；已有匹配标记时跳过重装 |
+| `./scripts/software miniforge apply --update-existing` | 明确允许更新已有 base；先自行备份环境 |
 | `./scripts/software miniforge verify` | 检查安装器标记和 conda 可执行程序 |
 | `./scripts/software skills plan` | 按 `skills.yaml` 列出要清理和安装的 skill，不改动 |
-| `./scripts/software skills install --yes` | 清理 retired/codex_only（移进备份目录），用官方安装器装齐上游 skill 并校验 |
-| `./scripts/software skills upgrade --yes` | 用官方安装器更新上游 skill |
+| `./scripts/software skills install` | 清理 retired/codex_only（移进备份目录），用官方安装器装齐上游 skill 并校验 |
+| `./scripts/software skills upgrade` | 用官方安装器更新上游 skill |
 | `./scripts/software skills verify` / `audit` | 校验是否符合清单；audit 另列清单外的 skill，见 [Agent skills](agent-skills.md) |
 
 `--manager` 默认 brew；需要终端密码交互的 Homebrew cask 或 apt 操作可加 `--interactive`。
-软件入口也支持 `--repo`、`--target`、`--config`、`--profile` 和 `--diagnostic-dir`；
-软件诊断可能包含安装器原始输出。不会安装 Homebrew 本身、卸载未选包、运行 cleanup
-或执行全系统 apt upgrade。软件选择见[配置参考](configuration.md#基础数据与软件选择)。
+软件入口也支持 `--repo`、`--target`、`--config` 和 `--profile`。
+不会安装 Homebrew 本身、卸载未选包、运行 cleanup 或执行全系统 apt upgrade。
+软件选择见[配置参考](configuration.md#基础数据与软件选择)。
 
 ## Shell 日常操作
 
@@ -169,5 +168,4 @@ Python 更新入口使用进程环境，不经过这些 shell 函数。
 可用打印的备份路径手动恢复。脚本不自动回滚、不要求额外授予权限；
 回读验证 defaults 中的值，界面是否采用这些键仍需实际验收。
 
-测试入口支持 `--report-dir`（新目录）和 `PYTHON`（已有 Python 3.11+）。
-测试、缓存集成、GUI 和 VM 验收的区别见[测试说明](testing.md)。
+测试入口支持 `PYTHON`（已有 Python 3.11+）。各套件说明见[测试说明](testing.md)。
