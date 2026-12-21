@@ -32,16 +32,7 @@ jobs:
       - name: Offline unit and static suites
         env:
           PYTHON: python
-        run: ./scripts/test all --report-dir .test-results/ci
+        run: ./scripts/test all
       - name: Ubuntu deployment prerequisites and apt simulation
         if: runner.os == 'Linux'
         run: python -B scripts/check-linux --profile core --apt
-      - name: Upload synthetic test evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dotfiles-${{ matrix.os }}-${{ github.sha }}
-          path: .test-results/ci/
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 7

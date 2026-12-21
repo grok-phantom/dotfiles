@@ -1,6 +1,20 @@
-{{- if and (get . "personal_email") (get . "personal_git_signing") (get . "ssh_personal_pubkey") -}}
-{{ .personal_email }} namespaces="git" {{ slice (splitList " " (trim .ssh_personal_pubkey)) 0 2 | join " " }}
+{{- $personalEmail := (get . "personal_email") | default "" -}}
+{{- $email := (get . "email") | default "" -}}
+{{- $personalKey := trim ((get . "ssh_personal_pubkey") | default "") -}}
+{{- if and $personalEmail (get . "personal_git_signing") $personalKey -}}
+{{-   $parts := regexSplit `[ \t]+` $personalKey 3 -}}
+{{-   if lt (len $parts) 2 -}}{{- fail "data.ssh_personal_pubkey must contain key type and base64 blob" -}}{{- end -}}
+{{ $personalEmail }} namespaces="git" {{ slice $parts 0 2 | join " " }}
 {{ end -}}
-{{- if and (get . "personal_email") (get . "automation_signing_pubkey") -}}
-{{ .personal_email }} namespaces="git" {{ slice (splitList " " (trim .automation_signing_pubkey)) 0 2 | join " " }}
-{{ end -}}
+{{- $autoRaw := trim ((get . "automation_signing_pubkey") | default "") -}}
+{{- if $autoRaw -}}
+{{-   $autoParts := regexSplit `[ \t]+` $autoRaw 3 -}}
+{{-   if lt (len $autoParts) 2 -}}{{- fail "data.automation_signing_pubkey must contain key type and base64 blob" -}}{{- end -}}
+{{-   $autoKey := slice $autoParts 0 2 | join " " -}}
+{{-   if $personalEmail -}}
+{{ $personalEmail }} namespaces="git" {{ $autoKey }}
+{{   end -}}
+{{-   if and $email (ne $email $personalEmail) -}}
+{{ $email }} namespaces="git" {{ $autoKey }}
+{{   end -}}
+{{- end -}}

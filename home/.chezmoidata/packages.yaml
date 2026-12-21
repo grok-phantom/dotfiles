@@ -63,10 +63,6 @@ packages:
       - visual-studio-code
       - wechat
       - zotero
-    # Existing casks remain the desktop group; role groups are explicit additions.
-    cask_groups:
-      personal: []
-      company: []
   linux:
     brews:
       - atuin

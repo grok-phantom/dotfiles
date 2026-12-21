@@ -21,8 +21,9 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-full-integration-') as directo
         assert hashlib.sha256(file.read_bytes()).hexdigest()==item['sha256']
         item['url']=file.as_uri()
     lockfile.write_text(json.dumps(lock))
+    osid = 'darwin' if sys.platform == 'darwin' else 'linux-ubuntu'
     config=root/'config.json'
-    config.write_text(json.dumps({'data':{'ephemeral':False,'company':False,'homebrew':False,'sudo':False,'email':'','osid':'darwin'}}))
+    config.write_text(json.dumps({'data':{'ephemeral':False,'company':False,'homebrew':False,'sudo':False,'email':'','osid':osid,'profile':'full'}}))
     env=dict(os.environ,HOME=str(target),XDG_CONFIG_HOME=str(root/'config'),XDG_CACHE_HOME=str(root/'cache'),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_SYSTEM='/dev/null',PYTHONDONTWRITEBYTECODE='1')
     def call(args):
         result=subprocess.run([str(x) for x in args],env=env,capture_output=True,text=True)
@@ -32,23 +33,18 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-full-integration-') as directo
     call(['git','-C',repo,'init','-b','main'])
     call(['git','-C',repo,'add','.'])
     call(['git','-C',repo,'-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','-m','fixture'])
-    opts=['--repo',repo,'--target',target,'--config',config,'--state',root/'state.boltdb','--cache',root/'cache','--profile','full','--component','externals']
-    def update(*args):return call([sys.executable,repo/'scripts/dotfiles',*args,*opts])
-    call(['chezmoi','--source',repo,'--destination',target,'--config',config,'--persistent-state',root/'state.boltdb','--cache',root/'cache','--override-data',json.dumps({'profile':'full','update_component':'externals'}),'status'])
-    update('plan','--plan',root/'plan.json')
-    update('apply','--plan',root/'plan.json','--yes')
+    opts=['--source',repo,'--destination',target,'--config',config,'--persistent-state',root/'state.boltdb','--cache',root/'cache','--override-data','{"profile":"full"}']
+    def update(*args):return call(['chezmoi',*opts,*args])
+    update('status')
+    update('apply')
     update('verify')
     font_directory = 'Library/Fonts' if sys.platform == 'darwin' else '.local/share/fonts'
-    for file in ['.oh-my-zsh/oh-my-zsh.sh','.vim_runtime/vimrcs/basic.vim','.vim/bundle/jedi-vim/pythonx/jedi/jedi/__init__.py','.vim/bundle/jedi-vim/pythonx/parso/parso/__init__.py','.config/yazi/plugins/smart-enter.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/assets/vscode.json',font_directory+'/MesloLGS NF Regular.ttf']:
+    for file in ['.oh-my-zsh/oh-my-zsh.sh','.vim_runtime/vimrcs/basic.vim','.config/yazi/plugins/smart-enter.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/main.lua','.config/yazi/plugins/md-glow.yazi/assets/vscode.json',font_directory+'/MesloLGS NF Regular.ttf']:
         assert (target/file).is_file(),file
-    for file in ['typeshed/stdlib/builtins.pyi', 'django-stubs/django-stubs/__init__.pyi']:
-        path = target/'.vim/bundle/jedi-vim/pythonx/jedi/jedi/third_party'/file
-        assert path.is_file(), path
     assert (target/'.tmux.conf').is_symlink()
-    update('plan','--plan',root/'second.json')
-    update('apply','--plan',root/'second.json','--yes')
+    update('apply')
     update('verify')
-    print('PASS: all 25 cached upstream resources verified; full temporary plan/apply/verify and repeat passed; Jedi submodules, Yazi plugins and fonts present.')
+    print('PASS: all 20 cached upstream resources verified; full temporary apply/verify and repeat passed; Yazi plugins and fonts present.')
 
     if args.runtime:
         from check_runtime import check, Blocked

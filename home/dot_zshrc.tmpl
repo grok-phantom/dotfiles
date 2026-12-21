@@ -1,10 +1,14 @@
 {{- $full := eq ((get . "profile") | default "full") "full" -}}
 {{ if $full -}}
-# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
-# Initialization code that may require console input (password prompts, [y/n]
-# confirmations, etc.) must go above this block; everything else may go below.
-if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
-  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+# Check for a terminal before the instant prompt redirects stdin and stdout.
+# The gitstatus daemon needs job control, so skip it in non-tty shells.
+if [[ -t 0 && -t 1 ]]; then
+  ZSH_THEME="powerlevel10k/powerlevel10k"
+  if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+    source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+  fi
+else
+  ZSH_THEME="robbyrussell"
 fi
 
 {{ end -}}
@@ -31,15 +35,6 @@ unset dotfiles_path dotfiles_paths
 export ZSH="$HOME/.oh-my-zsh"
 fpath=("$HOME/.config/zsh/completions" $fpath)
 
-# gitstatus (bundled with powerlevel10k) needs job control, which a shell without a
-# tty cannot enable; it aborts with "can't change option: monitor". Keep the fancy
-# prompt for real terminals and use a plain theme otherwise, so `ssh host 'zsh -lc ...'`
-# and other non-tty invocations stay quiet.
-if [[ -t 0 && -t 1 ]]; then
-  ZSH_THEME="powerlevel10k/powerlevel10k"
-else
-  ZSH_THEME="robbyrussell"
-fi
 # oh-my-zsh is pinned via .chezmoiexternal; never self-update.
 zstyle ':omz:update' mode disabled
 HIST_STAMPS="yyyy-mm-dd"
@@ -49,37 +44,52 @@ ZSH_DISABLE_COMPFIX="true"
 # Start each prompt in insert mode; Esc still enables vi editing.
 ZVM_LINE_INIT_MODE=i
 
-# Each plugin adds startup time.
-{{- $plugins := list
-  "git"
-  "extract"
-  "copypath"
-  "zsh-vi-mode"
-  "fast-syntax-highlighting"
-  "zsh-autosuggestions"
-  "command-not-found"
-  "aliases"
-  "history"
-  "tmux"
-}}
-{{- if lookPath "eza" }}
-{{-   $plugins = mustAppend $plugins "eza" }}
-{{- end }}
-{{- if lookPath "docker" }}
-{{-   $plugins = mustAppend $plugins "docker" }}
-{{- end }}
-{{- if lookPath "rsync" }}
-{{-   $plugins = mustAppend $plugins "rsync" }}
-{{- end }}
-{{- /* Avoid the oh-my-zsh uv plugin because it executes uv during shell startup. */}}
-{{- if eq .chezmoi.os "linux" }}
-{{-   $plugins = mustAppend $plugins "systemd" }}
-{{- end }}
+# Avoid the oh-my-zsh uv plugin because it executes uv during shell startup.
 plugins=(
-{{- range $plugins }}
-  {{ . }}
-{{- end }}
+  git
+  extract
+  copypath
+  zsh-vi-mode
 )
+# The plugin fetches a moving theme on first load. Seed its cache from the
+# locked archive instead, keeping any theme already selected with fast-theme.
+() {
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}"
+  local work="${FAST_WORK_DIR:-$cache/fast-syntax-highlighting}"
+  local theme="${ZSH_CUSTOM:-$ZSH/custom}/plugins/fast-syntax-highlighting/share/free_theme.zsh"
+  if [[ -z "${FAST_WORK_DIR:-}" && ! -r "$work/secondary_theme.zsh" && -r "$cache/fsh/secondary_theme.zsh" ]]; then
+    work="$cache/fsh"
+  elif ! command mkdir -p -- "$work" 2>/dev/null || [[ ! -w "$work" ]]; then
+    work="$cache/fsh"
+  fi
+  if [[ ! -r "$work/secondary_theme.zsh" ]]; then
+    [[ -r "$theme" ]] || return 0
+    command mkdir -p -- "$work" 2>/dev/null || return 0
+    local tmp="$work/.seed.$$"
+    if command cat "$theme" > "$tmp" 2>/dev/null; then
+      command mv -n -- "$tmp" "$work/secondary_theme.zsh" 2>/dev/null || true
+      command rm -f -- "$tmp" 2>/dev/null || true
+    else
+      command rm -f -- "$tmp" 2>/dev/null || true
+      [[ -r "$work/secondary_theme.zsh" ]] || return 0
+    fi
+  fi
+  FAST_WORK_DIR="$work"
+  plugins+=(fast-syntax-highlighting)
+}
+plugins+=(
+  zsh-autosuggestions
+  command-not-found
+  aliases
+  history
+  tmux
+)
+(( $+commands[eza] )) && plugins+=(eza)
+(( $+commands[docker] )) && plugins+=(docker)
+(( $+commands[rsync] )) && plugins+=(rsync)
+{{- if eq .chezmoi.os "linux" }}
+plugins+=(systemd)
+{{- end }}
 
 if [[ -s "$ZSH/oh-my-zsh.sh" ]]; then
   source "$ZSH/oh-my-zsh.sh"
@@ -87,8 +97,11 @@ fi
 
 {{ end -}}
 # User configuration
-# Every open shell sees commands from the others; oh-my-zsh sets this too, but core profiles skip it.
-setopt SHARE_HISTORY
+# SHARE_HISTORY needs a file and positive limits even without oh-my-zsh.
+(( ! ${+HISTFILE} )) && HISTFILE="$HOME/.zsh_history"
+(( ! ${+HISTSIZE} || HISTSIZE < 50000 )) && HISTSIZE=50000
+(( ! ${+SAVEHIST} || SAVEHIST < 10000 )) && SAVEHIST=10000
+setopt HIST_IGNORE_SPACE SHARE_HISTORY
 
 for zsh_file in "$HOME/.config/zsh/conf.d/"*.zsh(N); do
   source "$zsh_file"
@@ -116,7 +129,9 @@ fi
 unset miniforge_dir
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
-[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+if [[ "$ZSH_THEME" == powerlevel10k/powerlevel10k && -r ~/.p10k.zsh ]]; then
+  source ~/.p10k.zsh
+fi
 
 {{ end -}}
 {{ $locale := "en_US.UTF-8" -}}

@@ -1,5 +1,9 @@
 set encoding=UTF-8
 set clipboard=unnamed
+" A config-only apply can precede installation of the locked Vim runtime.
+if empty(globpath(&runtimepath, 'autoload/pathogen.vim'))
+  finish
+endif
 call pathogen#infect()
 " Keep the current theme when externals have not been installed yet.
 if !empty(globpath(&runtimepath, 'colors/gruvbox.vim'))
@@ -25,15 +29,18 @@ map <F8> :TagbarToggle<CR>
 
 let g:ctrlp_user_command = ['.git', 'cd %s && git ls-files -co --exclude-standard']
 
-{{ if lookPath "brew" -}}
-{{ $brew_prefix := (output "brew" "--prefix" | trim) }}
-set rtp+={{ $brew_prefix }}/opt/fzf
-{{ else if eq .chezmoi.os "linux" -}}
-" Ubuntu packages the fzf Vim runtime with its examples.
-if filereadable('/usr/share/doc/fzf/examples/plugin/fzf.vim')
-  set rtp+=/usr/share/doc/fzf/examples
+" Follow the selected fzf binary to its Homebrew keg, even on mixed apt/brew hosts.
+let s:fzf = exepath('fzf')
+if !empty(s:fzf)
+  let s:prefix = fnamemodify(resolve(s:fzf), ':h:h')
+  if filereadable(s:prefix . '/plugin/fzf.vim')
+    execute 'set runtimepath+=' . fnameescape(s:prefix)
+{{- if eq .chezmoi.os "linux" }}
+  elseif filereadable('/usr/share/doc/fzf/examples/plugin/fzf.vim')
+    set runtimepath+=/usr/share/doc/fzf/examples
+{{- end }}
+  endif
 endif
-{{ end -}}
 
 nmap <leader>c <Plug>OSCYankOperator
 nmap <leader>cc <leader>c_

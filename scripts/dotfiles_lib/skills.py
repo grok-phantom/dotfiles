@@ -4,32 +4,39 @@ Skills live in ~/.agents/skills (read by Codex); Claude Code sees the ones linke
 ~/.claude/skills. Local skills come from this repository through chezmoi, upstream ones
 from the official `skills` installer, which records them in ~/.agents/.skill-lock.json.
 """
-import itertools
+from collections import Counter
 import json
-import math
 import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import time
-from collections import Counter
 
-from .common import Stop, run
+from .common import Stop, capture, run
 
 NAME = re.compile(r'[a-z0-9][a-z0-9._-]*')
 REPO = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+')
 AGENTS = ['codex', 'claude-code']
-# Similar descriptions inside one upstream family (lark-*, asc-*) are expected, not overlap.
-FAMILY = re.compile(r'^(asc|lark|meegle|obsidian|orca)-')
-SIMILAR = 0.25
 # Claude Code keeps skills synced from the user's account here; they are not ours to manage.
 NOT_SKILLS = {'synced'}
 
 
 def load(args):
-    data = run(['chezmoi', '--source', args.repo, '--destination', args.target, '--config', args.config,
-                '--no-tty', 'execute-template', '{{ .skills | toJson }}'], stage='skills configuration')
-    return validate(json.loads(data))
+    raw = capture(['chezmoi', '--source', args.repo, '--destination', args.target, '--config', args.config,
+                   '--no-tty', 'execute-template',
+                   '{{ dict "skills" .skills "skills_kept" (get . "skills_kept") | toJson }}'],
+                  stage='skills configuration')
+    payload = json.loads(raw)
+    manifest = payload['skills']
+    if not isinstance(manifest, dict):
+        raise Stop('skills data must be a mapping')
+    local_kept = payload.get('skills_kept')
+    if local_kept not in (None, ''):
+        if not isinstance(local_kept, list) or any(not isinstance(n, str) or not NAME.fullmatch(n) for n in local_kept):
+            raise Stop('skills_kept must be a list of skill names')
+        manifest['kept'] = list(dict.fromkeys(list(manifest.get('kept', [])) + local_kept))
+    return validate(manifest)
 
 
 def validate(manifest):
@@ -89,6 +96,19 @@ class Home:
         return sources
 
 
+class BackupDir:
+    """Create a collision-free backup directory only when a real directory is moved."""
+    def __init__(self, home):
+        self.base = home.target/'.local/state/dotfiles/skills-backup'
+        self.path = None
+
+    def ensure(self):
+        if self.path is None:
+            self.base.mkdir(parents=True, exist_ok=True)
+            self.path = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=self.base))
+        return self.path
+
+
 def applies(entry, system):
     if entry.get('os') and entry['os'] != system:
         return False
@@ -130,7 +150,6 @@ def findings(manifest, home, system):
 
 def unmanaged(manifest, home, system):
     """Installed skills that the manifest does not account for."""
-    entries, names = expected(manifest, system)
     sources = {e['repo'].lower() for e in manifest['upstream']}
     known = set(manifest['local']) | set(manifest['external']) | set(manifest['kept'])
     known |= set(manifest['codex_only']) | set(manifest['retired'])
@@ -138,46 +157,6 @@ def unmanaged(manifest, home, system):
     lock = home.lock()
     installed = home.names(home.agents) | home.names(home.claude)
     return sorted(n for n in installed if n not in known and lock.get(n) not in sources)
-
-
-def descriptions(home):
-    found = {}
-    for name in sorted(home.names(home.agents) | home.names(home.claude)):
-        for directory in (home.agents, home.claude):
-            path = directory/name/'SKILL.md'
-            if path.is_file():
-                text = path.read_text(errors='replace')[:4000]
-                match = re.search(r'^description:\s*(.*?)(?=^[\w-]+:|^---)', text, re.M | re.S)
-                found[name] = match.group(1) if match else ''
-                break
-    return found
-
-
-def similar(home, threshold=SIMILAR):
-    """Pairs whose descriptions overlap most (TF-IDF cosine); a hint for review, not a verdict."""
-    stop = set('the a an and or of to for in on with use when this that is are be by from as it '
-               'user skill skills only not do any its into via your'.split())
-    words = {n: Counter(w for w in re.findall(r'[a-z][a-z0-9+-]{2,}|[一-鿿]{2,}', d.lower()) if w not in stop)
-             for n, d in descriptions(home).items()}
-    if len(words) < 2:
-        return []
-    frequency = Counter(w for counts in words.values() for w in counts)
-    vectors = {n: {w: c*math.log(len(words)/frequency[w]) for w, c in counts.items()} for n, counts in words.items()}
-
-    def cosine(a, b):
-        dot = sum(v*b.get(w, 0) for w, v in a.items())
-        norm = math.sqrt(sum(v*v for v in a.values())) * math.sqrt(sum(v*v for v in b.values()))
-        return dot/norm if norm else 0
-
-    pairs = []
-    for a, b in itertools.combinations(sorted(vectors), 2):
-        family = FAMILY.match(a)
-        if family and b.startswith(family.group(1) + '-'):
-            continue
-        score = cosine(vectors[a], vectors[b])
-        if score >= threshold:
-            pairs.append((round(score, 2), a, b))
-    return sorted(pairs, reverse=True)
 
 
 def installer(manifest, args):
@@ -188,11 +167,7 @@ def installer(manifest, args):
     return [npx, '-y', manifest['cli']], env
 
 
-def backup_root(home):
-    return home.target/'.local/state/dotfiles/skills-backup'/time.strftime('%Y%m%d-%H%M%S')
-
-
-def move_aside(path, root, label, dry_run):
+def move_aside(path, backup, label, dry_run):
     """Unlink a symlink; move a real directory into the backup, so nothing is deleted outright."""
     if path.is_symlink():
         print(f'  unlink {label}')
@@ -201,8 +176,7 @@ def move_aside(path, root, label, dry_run):
     elif path.exists():
         print(f'  back up {label}')
         if not dry_run:
-            destination = root/label.replace('~/', '').replace('/', '_')
-            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination = backup.ensure()/label.replace('~/', '').replace('/', '_')
             shutil.move(str(path), str(destination))
 
 
@@ -216,21 +190,21 @@ def installed(entry, home, lock):
 
 def plan_changes(manifest, home, system, dry_run):
     """Retired and Codex-only cleanup, plus clearing hand-made copies the installer would collide with."""
-    root = backup_root(home)
-    entries, names = expected(manifest, system)
+    backup = BackupDir(home)
+    entries, _ = expected(manifest, system)
     lock = home.lock()
     for name in manifest['retired']:
-        move_aside(home.claude/name, root, f'~/.claude/skills/{name}', dry_run)
-        move_aside(home.agents/name, root, f'~/.agents/skills/{name}', dry_run)
+        move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
+        move_aside(home.agents/name, backup, f'~/.agents/skills/{name}', dry_run)
     for name in manifest['codex_only']:
-        move_aside(home.claude/name, root, f'~/.claude/skills/{name}', dry_run)
+        move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
     for entry in entries:
         for name in entry['skills']:
             if name != '*' and lock.get(name) != entry['repo'].lower():
                 # A repo-managed or copied version would shadow the upstream install.
-                move_aside(home.claude/name, root, f'~/.claude/skills/{name}', dry_run)
-                move_aside(home.agents/name, root, f'~/.agents/skills/{name}', dry_run)
-    return entries, root
+                move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
+                move_aside(home.agents/name, backup, f'~/.agents/skills/{name}', dry_run)
+    return entries, backup
 
 
 def run_skills(args, machine):
@@ -246,28 +220,22 @@ def run_skills(args, machine):
         if args.action == 'audit':
             extra = unmanaged(manifest, home, system)
             if extra:
-                print('unmanaged (add to skills.yaml or retire): ' + ', '.join(extra))
-            for score, a, b in similar(home):
-                print(f'similar {score:.2f}: {a} <-> {b}')
-            print(f'{len(problems)} problem(s), {len(extra)} unmanaged; similar pairs are hints for review.')
+                print('unmanaged (add to skills.yaml or local skills_kept, or retire): ' + ', '.join(extra))
+            print(f'{len(problems)} problem(s), {len(extra)} unmanaged.')
             return
         if problems:
             raise Stop(f'{len(problems)} skill problem(s); run install, or audit for detail')
         print('Skills match skills.yaml.')
         return
     if args.action == 'upgrade':
-        if not args.yes:
-            raise Stop('Skills upgrade requires --yes')
         command, env = installer(manifest, args)
         print('Updating upstream skills...', flush=True)
-        run(command + ['update', '-g', '-y'], env=env, stage='skills update', diagnostic_output=True)
+        run(command + ['update', '-g', '-y'], env=env, stage='skills update')
         print('Upstream skills updated; local skills change only through this repository.')
         return
-    dry_run = args.action == 'plan' or not args.yes
-    if args.action == 'install' and not args.yes:
-        raise Stop('Skills install requires --yes')
+    dry_run = args.action == 'plan'
     print('Cleanup:' if not dry_run else 'Cleanup (plan):')
-    entries, root = plan_changes(manifest, home, system, dry_run)
+    entries, backup = plan_changes(manifest, home, system, dry_run)
     lock = home.lock()
     for entry in entries:
         selected = entry['skills']
@@ -278,12 +246,12 @@ def run_skills(args, machine):
             continue
         command, env = installer(manifest, args)
         run(command + ['add', entry['repo'], '-g', '-y', '-s', *selected, '-a', *AGENTS], env=env,
-            stage='skills add ' + entry['repo'], diagnostic_output=True)
+            stage='skills add ' + entry['repo'])
     if dry_run:
         print('Plan only. Moved copies go to ~/.local/state/dotfiles/skills-backup/<time>/.')
         return
-    if root.exists():
-        print('Backups: ' + str(root).replace(str(home.target), '~'))
+    if backup.path is not None:
+        print('Backups: ' + str(backup.path).replace(str(home.target), '~'))
     problems = findings(manifest, home, system)
     if problems:
         for kind, name, detail in problems:

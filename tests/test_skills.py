@@ -97,15 +97,19 @@ class SkillsTests(unittest.TestCase):
         (self.home.claude/'synced').mkdir()
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), ['hand-made'])
 
-    def test_similar_flags_overlap_but_not_one_family(self):
-        self.skill('review-a', 'review changed code for reuse quality efficiency and clarity then fix')
-        self.skill('review-b', 'review changed code for reuse quality efficiency and clarity')
-        self.skill('lark-doc', 'edit lark documents and wiki pages')
-        self.skill('lark-wiki', 'edit lark documents and wiki pages')
-        self.skill('weather', 'forecast rain and temperature')
-        pairs = {(a, b) for _, a, b in skills.similar(self.home)}
-        self.assertIn(('review-a', 'review-b'), pairs)
-        self.assertNotIn(('lark-doc', 'lark-wiki'), pairs)
+    def test_local_skills_kept_merges_without_leaking_to_repo(self):
+        config = self.target/'chezmoi.json'
+        config.write_text(json.dumps({'data': {'skills_kept': ['local-private']}}))
+        args = SimpleNamespace(repo=ROOT, target=self.target, config=config)
+        data = skills.load(args)
+        self.assertIn('local-private', data['kept'])
+        self.skill('local-private')
+        self.assertEqual(skills.unmanaged(data, self.home, 'linux'), [])
+
+    def test_backup_dir_is_unique_within_same_second(self):
+        backup_a = skills.BackupDir(self.home)
+        backup_b = skills.BackupDir(self.home)
+        self.assertNotEqual(backup_a.ensure(), backup_b.ensure())
 
     def run_action(self, action, data, yes=True):
         args = SimpleNamespace(repo=ROOT, target=self.target, config=self.target/'none', action=action, yes=yes)
@@ -145,11 +149,14 @@ class SkillsTests(unittest.TestCase):
         self.assertTrue(all(kw['env']['HOME'] == str(self.target) for _, kw in calls))
         self.assertFalse(any('Owner/Mac' in c for c in commands))
 
-    def test_install_and_upgrade_require_yes(self):
-        for action in ('install', 'upgrade'):
-            calls, _, error = self.run_action(action, manifest(), yes=False)
-            self.assertEqual(calls, [])
-            self.assertIn('--yes', str(error))
+    def test_install_and_upgrade_work_without_yes(self):
+        calls, _, _ = self.run_action('upgrade', manifest(), yes=False)
+        self.assertEqual([c for c, _ in calls], [['/usr/bin/npx', '-y', 'skills@1.10.1', 'update', '-g', '-y']])
+        self.skill('old')
+        calls, _, error = self.run_action('install', manifest(), yes=False)
+        self.assertIsNotNone(error)  # mocked installer adds nothing, so verify still fails
+        self.assertTrue(any('add' in c for c, _ in calls))
+        self.assertFalse((self.home.agents/'old').exists())
 
 
 if __name__ == '__main__':

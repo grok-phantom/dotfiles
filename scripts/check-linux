@@ -16,18 +16,19 @@ def check(profile, apt=False):
     if platform.system() != 'Linux':
         raise RuntimeError('Run this check on the target Linux host; macOS rendering is not Linux acceptance')
     release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
+    distro = release.get('ID', '').strip('"')
     version_id = release.get('VERSION_ID', '').strip('"')
-    if release.get('ID', '').strip('"') != 'ubuntu' or version_id not in ('24.04', '26.04'):
-        raise RuntimeError('This deployment preflight targets Ubuntu 24.04/26.04; other distributions need separate checks')
-    if platform.machine() != 'x86_64':
-        raise RuntimeError('This deployment preflight targets x86_64, not 32-bit x86 or ARM')
+    if distro not in ('debian', 'ubuntu', 'pop', 'raspbian'):
+        raise RuntimeError(f'This deployment preflight targets Debian/Ubuntu-family Linux (got {distro or "unknown"})')
+    if platform.machine() not in ('x86_64', 'aarch64', 'arm64'):
+        raise RuntimeError(f'Unsupported architecture: {platform.machine()}')
     missing = [name for name in ('git', 'chezmoi', 'zsh', 'bash', 'python3', 'ssh', 'curl')
                if not shutil.which(name)]
     if missing:
         raise RuntimeError('Missing prerequisites: ' + ', '.join(missing))
     if sys.version_info < (3, 9):
         raise RuntimeError('Maintenance requires Python 3.9+; offline tests require Python 3.11+')
-    print(f'Ubuntu {version_id} x86_64: base command prerequisites present')
+    print(f'{distro} {version_id} {platform.machine()}: base command prerequisites present')
     if profile == 'full':
         for tool in ('vim', 'tmux', 'fzf', 'ctags'):
             if not shutil.which(tool):
@@ -36,8 +37,6 @@ def check(profile, apt=False):
         version = re.match(r'(\d+)\.(\d+)\.(\d+)', fzf)
         if not version or tuple(map(int, version.groups())) < (0, 54, 0):
             raise RuntimeError('Locked fzf.vim requires fzf >= 0.54.0; Ubuntu 24.04 apt fzf is older')
-        if '+python3' not in subprocess.check_output(['vim', '--version'], text=True):
-            raise RuntimeError('Full Vim requires +python3; use vim-nox or a suitable Homebrew Vim')
         if 'Universal Ctags' not in subprocess.check_output(['ctags', '--version'], text=True):
             raise RuntimeError('Full Vim requires Universal Ctags')
         print('Full Vim/Tmux command prerequisites: passed; plugins still need runtime verification')

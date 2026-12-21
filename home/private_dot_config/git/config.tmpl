@@ -44,7 +44,7 @@
 [credential "https://github.com"]
     helper =
     helper = !{{ $gh }} auth git-credential
-{{ if not (stat (joinPath .chezmoi.homeDir ".ssh/config.d/git.conf")) -}}
+{{ if not (stat (joinPath .chezmoi.destDir ".ssh/config.d/git.conf")) -}}
 [url "https://github.com/"]
     insteadOf = git@github.com:
     insteadOf = ssh://git@github.com/
@@ -52,6 +52,6 @@
 [gpg "ssh"]
     program = ssh-keygen
 [user]
-    signingkey = {{ joinPath .chezmoi.homeDir ".ssh/automation-signing" }}
+    signingkey = {{ joinPath .chezmoi.destDir ".ssh/automation-signing" | quote }}
 {{ end -}}
 {{/* vim: set filetype=gitconfig: */}}

@@ -1,0 +1,23 @@
+# Retired commands: the old names of the mba-* remote commands, and ssh-lan-reachable (2026-10);
+# the mba-* remote-dev commands themselves (2026-11, cmux and the remote-Mac tmux workflow retired).
+bin/rt
+bin/rtunnel
+bin/clip-to-remote
+bin/shot-to-remote
+bin/sync-remote
+bin/ssh-lan-reachable
+bin/mba
+bin/mba-sync
+bin/mba-clip
+bin/mba-shot
+bin/mba-tunnel
+.config/zsh/conf.d/50-tmux.zsh
+bin/tmux-agent-notify
+# The Feishu MCP wrappers (2026-12): Feishu and Feishu Project now come from a server's lark-cli-mcp over SSH (infra).
+bin/lark-mcp
+bin/lark-token
+bin/lark-project-mcp
+{{- if and (eq ((get . "profile") | default "full") "full") (not (get . "skip_externals")) }}
+# Removed from external-lock.json (2026-12): drop jedi-vim and its nested submodules.
+.vim/bundle/jedi-vim
+{{- end }}

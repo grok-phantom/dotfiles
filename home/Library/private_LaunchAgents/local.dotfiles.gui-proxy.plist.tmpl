@@ -6,7 +6,7 @@
 {{- $noProxy := $proxy.no_proxy -}}
 {{- $commands := list -}}
 {{- range $name, $value := dict "HTTP_PROXY" $http "HTTPS_PROXY" $http "ALL_PROXY" $socks "NO_PROXY" $noProxy "http_proxy" $http "https_proxy" $http "all_proxy" $socks "no_proxy" $noProxy -}}
-{{-   $commands = append $commands (printf "/bin/launchctl setenv %s %s" $name $value) -}}
+{{-   $commands = append $commands (printf "/bin/launchctl setenv %s '%s'" $name ($value | replace "'" "'\"'\"'")) -}}
 {{- end -}}
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -18,7 +18,7 @@
     <array>
         <string>/bin/sh</string>
         <string>-c</string>
-        <string>{{ join "; " $commands }}</string>
+        <string>{{ join "; " $commands | html }}</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

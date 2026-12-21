@@ -1,7 +1,6 @@
 """The forwarded-agent link in ~/.zprofile survives one-off SSH commands."""
 import os
 from pathlib import Path
-import re
 import shutil
 import socket
 import subprocess
@@ -9,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ZPROFILE = re.sub(r'\{\{/\*.*?\*/\}\}', '', (ROOT / 'home/dot_zprofile.tmpl').read_text())
+ZPROFILE = (ROOT / 'home/dot_zprofile').read_text()
 
 
 @unittest.skipUnless(shutil.which('zsh'), 'zsh not installed')

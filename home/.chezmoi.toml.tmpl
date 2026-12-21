@@ -83,7 +83,7 @@
 {{ if hasKey . "personal_git_dir" }}
     personal_git_dir = {{ .personal_git_dir | quote }}
 {{ end }}
-{{ range $key := list "ssh_managed" "ssh_1password_agent" "personal_git_signing" "automation_git" "automation_git_global" "roost_hooks" "tmux_agent_notify" }}
+{{ range $key := list "ssh_managed" "ssh_1password_agent" "personal_git_signing" "automation_git" "automation_git_global" }}
 {{   if hasKey $ $key }}
     {{ $key }} = {{ get $ $key }}
 {{   end }}
@@ -93,9 +93,9 @@
     {{ $key }} = {{ get $ $key | quote }}
 {{   end }}
 {{ end }}
-{{ if hasKey . "package_cask_groups" }}
-    package_cask_groups = {{ .package_cask_groups | toJson }}
-{{ end }}
 {{ if hasKey . "package_cask_exclude" }}
     package_cask_exclude = {{ .package_cask_exclude | toJson }}
+{{ end }}
+{{ if hasKey . "skills_kept" }}
+    skills_kept = {{ .skills_kept | toJson }}
 {{ end }}

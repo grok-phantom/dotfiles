@@ -10,8 +10,6 @@
 {{-   $noProxy := $proxy.no_proxy -}}
 {{-   $wanted = dict "HTTP_PROXY" $proxyURL "HTTPS_PROXY" $proxyURL "http_proxy" $proxyURL "https_proxy" $proxyURL "NO_PROXY" $noProxy "no_proxy" $noProxy -}}
 {{- end -}}
-{{- /* automation_git: git run by Claude Code never waits for a 1Password approval. GitHub goes over HTTPS
-       with gh's token, and commits are signed with a key file kept only on this machine. */ -}}
 {{- $gh := "gh" -}}
 {{- if lookPath "gh" -}}{{- $gh = lookPath "gh" -}}{{- end -}}
 {{- $gitConfig := list
@@ -20,7 +18,7 @@
       (list "url.https://github.com/.insteadOf" "git@github.com:")
       (list "url.https://github.com/.insteadOf" "ssh://git@github.com/")
       (list "gpg.ssh.program" "ssh-keygen")
-      (list "user.signingkey" (printf "%s/.ssh/automation-signing" .chezmoi.homeDir)) -}}
+      (list "user.signingkey" (joinPath .chezmoi.destDir ".ssh/automation-signing")) -}}
 {{- $settings := .chezmoi.stdin | trim | default "{}" | fromJson -}}
 {{- if not (kindIs "map" $settings) -}}
 {{-   fail "Claude settings.json must contain a JSON object" -}}
@@ -29,59 +27,35 @@
 {{-   fail "Claude settings.json env must contain a JSON object" -}}
 {{- end -}}
 {{- $env := get $settings "env" | default (dict) -}}
-{{- $ownsGitConfig := eq (toString (get $env "GIT_CONFIG_KEY_0")) (index $gitConfig 0 0) -}}
+{{- $changed := false -}}
 {{- if get . "automation_git" -}}
+{{-   range $key := keys $env -}}
+{{-     if hasPrefix "GIT_CONFIG_" $key -}}
+{{-       $wantKey := or (eq $key "GIT_CONFIG_COUNT") (hasPrefix "GIT_CONFIG_KEY_" $key) (hasPrefix "GIT_CONFIG_VALUE_" $key) -}}
+{{-       if not $wantKey -}}
+{{-         $changed = true -}}
+{{-         $_ := unset $env $key -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
 {{-   $_ := set $wanted "GIT_CONFIG_COUNT" (len $gitConfig | toString) -}}
 {{-   range $i, $entry := $gitConfig -}}
 {{-     $_ := set $wanted (printf "GIT_CONFIG_KEY_%d" $i) (index $entry 0) -}}
 {{-     $_ := set $wanted (printf "GIT_CONFIG_VALUE_%d" $i) (index $entry 1) -}}
 {{-   end -}}
-{{- end -}}
-{{- $changed := false -}}
-{{- /* Remove retired hooks by exact command; preserve user and Orca hooks. */ -}}
-{{- $allEvents := list "SessionStart" "UserPromptSubmit" "PreToolUse" "PostToolUse" "PostToolUseFailure" "PermissionRequest" "PermissionDenied" "Notification" "Stop" "StopFailure" "SessionEnd" -}}
-{{- $retiredCommands := list
-      (printf "%s/bin/roost hook claude" .chezmoi.homeDir)
-      (printf "%s/bin/tmux-agent-notify" .chezmoi.homeDir) -}}
-{{- if and (hasKey $settings "hooks") (not (kindIs "map" (get $settings "hooks"))) -}}
-{{-   fail "Claude settings.json hooks must contain a JSON object" -}}
-{{- end -}}
-{{- $hooks := get $settings "hooks" | default (dict) -}}
-{{- $hooksChanged := false -}}
-{{- range $command := $retiredCommands -}}
-{{-   range $event := $allEvents -}}
-{{-     $kept := list -}}
-{{-     $ours := list -}}
-{{-     range $group := get $hooks $event | default (list) -}}
-{{-       $mine := false -}}
-{{-       $otherHooks := list -}}
-{{-       range $hook := get $group "hooks" | default (list) -}}
-{{-         if eq (toString (get $hook "command")) $command -}}
-{{-           $mine = true -}}
-{{-         else -}}
-{{-           $otherHooks = append $otherHooks $hook -}}
-{{-         end -}}
-{{-       end -}}
-{{-       if $mine -}}
-{{-         $ours = append $ours $group -}}
-{{-         if $otherHooks -}}
-{{-           $remaining := deepCopy $group -}}
-{{-           $_ := set $remaining "hooks" $otherHooks -}}
-{{-           $kept = append $kept $remaining -}}
-{{-         end -}}
-{{-       else -}}
-{{-         $kept = append $kept $group -}}
-{{-       end -}}
-{{-     end -}}
-{{-     if $ours -}}
-{{-       $hooksChanged = true -}}
-{{-       if $kept -}}{{- $_ := set $hooks $event $kept -}}{{- else -}}{{- $_ := unset $hooks $event -}}{{- end -}}
+{{-   range $key := keys $env -}}
+{{-     if and (hasPrefix "GIT_CONFIG_" $key) (not (hasKey $wanted $key)) -}}
+{{-       $changed = true -}}
+{{-       $_ := unset $env $key -}}
 {{-     end -}}
 {{-   end -}}
-{{- end -}}
-{{- if $hooksChanged -}}
+{{- else if and (eq (toString (get $env "GIT_CONFIG_COUNT")) (len $gitConfig | toString)) (eq (toString (get $env "GIT_CONFIG_KEY_0")) "credential.https://github.com.helper") -}}
 {{-   $changed = true -}}
-{{-   if $hooks -}}{{- $_ := set $settings "hooks" $hooks -}}{{- else -}}{{- $_ := unset $settings "hooks" -}}{{- end -}}
+{{-   $_ := unset $env "GIT_CONFIG_COUNT" -}}
+{{-   range $i, $_ := $gitConfig -}}
+{{-     $_ := unset $env (printf "GIT_CONFIG_KEY_%d" $i) -}}
+{{-     $_ := unset $env (printf "GIT_CONFIG_VALUE_%d" $i) -}}
+{{-   end -}}
 {{- end -}}
 {{- range $key, $value := $wanted -}}
 {{-   if not (and (hasKey $env $key) (eq (toString (get $env $key)) $value)) -}}
@@ -89,19 +63,9 @@
 {{-     $_ := set $env $key $value -}}
 {{-   end -}}
 {{- end -}}
-{{- /* Switching automation_git off removes only the git entries this file wrote. */ -}}
-{{- if and $ownsGitConfig (not (get . "automation_git")) -}}
-{{-   $changed = true -}}
-{{-   $_ := unset $env "GIT_CONFIG_COUNT" -}}
-{{-   range $i, $entry := $gitConfig -}}
-{{-     $_ := unset $env (printf "GIT_CONFIG_KEY_%d" $i) -}}
-{{-     $_ := unset $env (printf "GIT_CONFIG_VALUE_%d" $i) -}}
-{{-   end -}}
-{{- end -}}
-{{- /* Re-serializing sorts keys; keep Claude's own formatting when nothing needs to change. */ -}}
 {{- if $changed -}}
-{{-   if or $env (hasKey $settings "env") -}}{{- $_ := set $settings "env" $env -}}{{- end -}}
+{{-   if $env -}}{{- $_ := set $settings "env" $env -}}{{- else -}}{{- $_ := unset $settings "env" -}}{{- end -}}
 {{ toPrettyJson $settings -}}
-{{ else -}}
+{{- else -}}
 {{ .chezmoi.stdin }}
 {{- end -}}

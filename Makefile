@@ -1,5 +1,17 @@
-.PHONY: test
+.PHONY: test status diff apply verify
 SUITE ?= all
-REPORT_DIR ?=
+
 test:
-	@PYTHON="$(PYTHON)" ./scripts/test "$(SUITE)" $(if $(REPORT_DIR),--report-dir "$(REPORT_DIR)")
+	@PYTHON="$(PYTHON)" ./scripts/test "$(SUITE)"
+
+status:
+	@chezmoi status
+
+diff:
+	@chezmoi diff
+
+apply:
+	@chezmoi apply
+
+verify:
+	@chezmoi verify
