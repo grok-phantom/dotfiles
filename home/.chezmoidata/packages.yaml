@@ -41,7 +41,6 @@ packages:
       - 1password-cli
       - alt-tab
       - appcleaner
-      - bartender
       - betterdisplay
       - chatgpt
       - codex
@@ -49,7 +48,6 @@ packages:
       - google-chrome
       - hazel
       - iina
-      - iterm2
       - karabiner-elements
       - keka
       - keyboard-maestro

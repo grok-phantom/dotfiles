@@ -23,11 +23,14 @@ class WorkspaceTests(unittest.TestCase):
         self.script.write_text(self.render('home/bin/executable_workspace.tmpl', {'company': False}))
         self.script.chmod(0o755)
 
-    def render(self, path, data):
+    def render(self, path, data, override=None):
         config = self.tmp/'chezmoi.json'
         config.write_text(json.dumps({'data': data}))
-        return subprocess.run(['chezmoi', '--config', config, '--source', ROOT/'home', 'execute-template',
-            '--file', ROOT/path], capture_output=True, text=True, check=True, env=self.env).stdout
+        cmd = ['chezmoi', '--config', config, '--source', ROOT/'home', 'execute-template']
+        if override:
+            cmd += ['--override-data', json.dumps(override)]
+        cmd += ['--file', ROOT/path]
+        return subprocess.run(cmd, capture_output=True, text=True, check=True, env=self.env).stdout
 
     def run_ws(self, *args, okay=True, **env):
         result = subprocess.run([self.script, *args], capture_output=True, text=True,
@@ -113,9 +116,10 @@ class WorkspaceTests(unittest.TestCase):
                          '/Volumes/X/workspace')
 
     def test_excluded_cask_drops_its_config(self):
-        rule = '\nLibrary/Application Support/iTerm2/**\n'
-        self.assertNotIn(rule, self.render('home/.chezmoiignore.tmpl', {}))
-        excluded = self.render('home/.chezmoiignore.tmpl', {'package_cask_exclude': ['iterm2', 'karabiner-elements']})
+        rule = '\n.config/ghostty/**\n'
+        darwin = {'chezmoi': {'os': 'darwin'}}
+        self.assertNotIn(rule, self.render('home/.chezmoiignore.tmpl', {}, override=darwin))
+        excluded = self.render('home/.chezmoiignore.tmpl', {'package_cask_exclude': ['ghostty', 'karabiner-elements']}, override=darwin)
         self.assertIn(rule, excluded)
         self.assertIn('\n.config/karabiner/**\n', excluded)
 

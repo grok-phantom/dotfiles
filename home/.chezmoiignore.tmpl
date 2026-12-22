@@ -15,9 +15,6 @@ Library/**
 {{- /* A cask left out with package_cask_exclude also gives up its config, so removing the app
        (brew --zap deletes these files) does not leave drift that blocks the next update. */}}
 {{- $caskExclude := (get . "package_cask_exclude") | default list }}
-{{ if has "iterm2" $caskExclude }}
-Library/Application Support/iTerm2/**
-{{ end }}
 {{ if has "ghostty" $caskExclude }}
 .config/ghostty/**
 {{ end }}

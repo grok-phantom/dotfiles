@@ -7,7 +7,7 @@
 | 档位 | 范围 |
 | --- | --- |
 | `core` | Git、基础 Zsh、`pip`/`uv`、`~/bin` 小工具（`workspace`、`sshtmp`、`op-automation`、`jsonfmt`、`port-listen`、`serve-here`、`proxy-check`） |
-| `full`（默认） | 加上 OMZ + Powerlevel10k、Vim、Tmux、Yazi、Conda 初始化、macOS 桌面终端（Ghostty / iTerm2 / Karabiner / GUI 代理）及 20 项 SHA-256 锁定外部资源 |
+| `full`（默认） | 加上 OMZ + Powerlevel10k、Vim、Tmux、Yazi、Conda 初始化、macOS 桌面终端（Ghostty / Karabiner / GUI 代理）及 20 项 SHA-256 锁定外部资源 |
 
 临时覆盖：`chezmoi apply --override-data '{"profile":"core"}'`；跳过外部资源加 `--override-data '{"skip_externals":true}' --refresh-externals=never`。从 `full` 切回 `core` 只忽略可选目标，不删除已有文件或卸载软件。
 
@@ -30,12 +30,12 @@
 | `ssh_personal_document` / `ssh_personal_vault` | 无 `infra` 仓库时从 1Password 文档渲染 `personal.conf` |
 | `ssh_personal_pubkey` / `automation_signing_pubkey` | 公钥（用于选钥和 `allowed_signers`） |
 | `workspace_root` / `workspace_volume_uuid` | 把 `~/workspace` 管为外置盘软链并可选校验卷 UUID |
-| `package_cask_exclude` | 排除个别 macOS cask（排除 `iterm2`/`ghostty`/`karabiner-elements` 时同时忽略其配置） |
+| `package_cask_exclude` | 排除个别 macOS cask（排除 `ghostty`/`karabiner-elements` 时同时忽略其配置） |
 | `skills_kept` | 本机私有 skill 名列表，合并进 `skills.kept` 且不入公开仓库 |
 
 ## Shell、代理与小工具
 
-- Zsh：启用 `SHARE_HISTORY`；按已安装情况加载 `zoxide`、`atuin`、VS Code/iTerm2 集成。`cat`→`bat`/`batcat`，`ls`/`ll`→`eza`，`fd`→`fdfind`，`y`/`yy`/`r`/`ranger`→Yazi（退出切换目录）。
+- Zsh：启用 `SHARE_HISTORY`；按已安装情况加载 `zoxide`、`atuin`、VS Code 集成。`cat`→`bat`/`batcat`，`ls`/`ll`→`eza`，`fd`→`fdfind`，`y`/`yy`/`r`/`ranger`→Yazi（退出切换目录）。
 - 临时会话：`cct [name] [args...]`、`cxt [name] [args...]` 在 `~/workspace/scratch/<name>` 启动 Claude / Codex。
 - 代理（`home/private_dot_config/zsh/conf.d/40-proxy.zsh.tmpl`）：`proxyon` / `proxyoff`、`withproxy cmd`、`noproxy cmd`、`sshproxy` / `sshproxy-tunnel`、`proxyon-ssh`（不劫持 `brew` 或 `chezmoi`）。
 - `~/bin`：`jsonfmt`、`port-listen`、`serve-here`、`proxy-check`（均支持 `--help`）。
@@ -45,7 +45,7 @@
 - Vim：自有配置 `~/.config/vim/my_configs.vim`；`F6` ALEFix、`F8` Tagbar、`<leader>c`/`cc` OSCYank；fzf 路径运行时按 `exepath('fzf')` 解析（已移除 `jedi-vim`）。
 - Tmux：`~/.tmux.conf` 指向锁定 `gpakosz/.tmux`，`~/.tmux.conf.local` 由仓库托管。
 - Yazi：ranger 风格按键（`h`/`l`、`gg`/`G`、`yy`/`dd`/`p`、`r`、`v`、`.`、`/`、`:`、`t`、`gt`/`gT`），`smart-enter` 与 `md-glow` 在插件存在或管理 externals 时启用。
-- Ghostty & iTerm2（仅 macOS `full`）：`MesloLGS NF` 11、`Gruvbox Dark`、Shift+Enter 发送 Ctrl+J、OSC 52 写剪贴板免弹窗、长命令完成通知、`Cmd+Shift+,` 重载；iTerm2 提供独立 GUID 的 `wizplus` Dynamic Profile。
+- Ghostty（仅 macOS `full`）：`MesloLGS NF` 11、`Gruvbox Dark`、Shift+Enter 发送 Ctrl+J、OSC 52 写剪贴板免弹窗、长命令完成通知、`Cmd+Shift+,` 重载。
 
 ## Git 与 SSH
 
