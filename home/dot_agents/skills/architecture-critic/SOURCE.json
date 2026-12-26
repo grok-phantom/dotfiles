@@ -4,12 +4,13 @@
   "upstream_commit": "d1adba47161a271799de7b548225d929310046bd",
   "upstream_path": "plugins/code-modernization/agents/architecture-critic.md",
   "upstream_sha256": "a1de2a6a3d5a208a5722dd3902dcb2488ff9a879a5494f34a170518126495065",
-  "local_version": "local-adapter.1",
-  "reviewed_at": "2026-10-21",
+  "local_version": "local-adapter.2",
+  "reviewed_at": "2026-12-26",
   "changes": [
     "Converted agent frontmatter to a standalone Skill.",
     "Kept read-only review, evidence, secret masking, and over-engineering checks.",
-    "Removed reliance on an orchestrator writing committed notes."
+    "Removed reliance on an orchestrator writing committed notes.",
+    "Replaced legacy enterprise modernization examples with general-purpose anti-over-engineering, deterministic-first, single-source-of-truth, and maintenance-cost lenses."
   ],
   "update_policy": "Self-maintained since 2026-12; upstream is no longer tracked. Kept for attribution and license."
 }

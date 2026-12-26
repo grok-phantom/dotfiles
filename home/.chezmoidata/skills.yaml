@@ -27,14 +27,10 @@ skills:
       skills: [design-critique]
     - repo: anthropics/skills
       skills: [frontend-design]
-    - repo: vercel-labs/agent-skills
-      skills: [web-design-guidelines]
     - repo: cathrynlavery/diagram-design
       skills: [diagram-design]
     - repo: emilkowalski/skills
-      skills: [emil-design-eng, review-animations, break-ui]
-    - repo: vercel-labs/skills
-      skills: [find-skills]
+      skills: [emil-design-eng]
     - repo: kepano/obsidian-skills
       skills: [defuddle, json-canvas, obsidian-bases, obsidian-cli, obsidian-markdown]
       os: darwin
@@ -66,12 +62,14 @@ skills:
   # No longer used. `install` moves any leftover copy into a backup directory.
   retired:
     - app-store-changelog
+    - break-ui
     - built-in-browser
     - chrome-browser
     - composio
     - computer-use
     - deep-research
     - docs
+    - find-skills
     - google-workspace
     - hallmark
     - herdr
@@ -79,6 +77,8 @@ skills:
     - morning
     - project-skill-audit
     - review-and-simplify-changes
+    - review-animations
     - review-smart
     - rex
     - swiftui-expert-skill
+    - web-design-guidelines
