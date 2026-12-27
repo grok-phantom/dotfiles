@@ -1,19 +1,19 @@
 ---
 name: review-guide
-description: Prepares a tiered P0/P1/P2 review guide or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
+description: Prepares a tiered P0/P1/P2 review guide (with baseline primer, Before/After architecture diagram, and runtime walkthrough) or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
 license: MIT
 metadata:
-  version: local.1
+  version: local.2
 ---
 
 # Review Guide
 
-Read-only skill for turning large diffs into a fast, high-signal human review. Never edit files, switch branches, commit, or push; use only read-only inspection commands (`git`, `repo`, `gh`, `glab`, file reads). Return the guide directly in chat unless the user asks for a file.
+Read-only skill for turning large diffs into a fast, high-signal human review — even when the reviewer does **not** already hold a deep mental model of the original codebase. Never edit files, switch branches, commit, or push; use only read-only inspection commands (`git`, `repo`, `gh`, `glab`, file reads). Return the guide directly in chat unless the user asks for a file.
 
 ## 1. Resolve & declare the exact scope
 
 Always resolve the scope first and print it as the **very first line** of output so the user can immediately catch a wrong baseline:
-`Scope: <branch or PR/MR> (<range>, <N> commits, <X> files +<A>/-<B>)`
+`Scope: <branch or PR/MR> (<base_sha>..<head_sha>, <N> commits, <X> files +<A>/-<B>)`
 
 Apply these rules in order:
 1. **Explicit user scope** (always wins):
@@ -27,23 +27,30 @@ Apply these rules in order:
    - Google `repo` workspace (`.repo/` exists at root) → run `repo status` / per-subrepo checks against upstream or manifest baseline; report only modified or ahead sub-repos and skip clean ones.
    - Ambiguous/detached branch with no clear base → list the last 5 commits and ask, or review `HEAD~1..HEAD` with an explicit warning.
 
-**Large-diff guard (>50 files or >3,000 changed lines):** classify every file from `--stat` into P0 / P1 / P2 first, then read all P0 diffs in full and sample P1 selectively. Never spend context reading P2 boilerplate, lockfiles, or fixtures line by line.
+**Large-diff guard (>50 files or >3,000 changed lines):** classify every file from `--stat` into P0 / P1 / P2 first, then read all P0 diffs and modified existing files in full, and sample P1 selectively. Never spend context reading P2 boilerplate, lockfiles, or fixtures line by line.
 
-## 2. Classify files into P0 / P1 / P2
+## 2. Build the mental model BEFORE listing files
 
-- **P0 — Must read carefully (~15–20% of lines)**: public interfaces and contracts (APIs, schemas, topics/services, units/defaults, manifests), state machines / control graphs, concurrency/cancellation, security/permission/infra boundaries.
+Never dump a cold file list assuming the reviewer already knows the legacy code. Start with:
+1. **Original codebase primer (3–5 lines)**: how the affected subsystem worked **before** this change (entry points, core abstractions, conventions).
+2. **Before → After architecture diagram (Mermaid `flowchart LR` or `sequenceDiagram`)**: visually distinguish **untouched legacy modules**, **modified legacy modules**, and **newly added modules**, plus the boundary between them.
+3. **Runtime walkthrough (chronological, not alphabetical)**: trace one complete end-to-end execution from trigger → key functions (`file:symbol`) → state transitions → error/cancel path → output. Explicitly highlight where existing code was touched vs. where new isolated code was added.
+
+## 3. Classify files into P0 / P1 / P2
+
+- **P0 — Must read carefully (~15–20% of lines)**: edits to existing legacy files (highest regression risk), public interfaces and contracts (APIs, schemas, topics/services, units/defaults, manifests), state machines / control graphs, concurrency/cancellation, security/permission/infra boundaries.
 - **P1 — Sample core logic**: primary execution paths, error handling, recovery/rollback branches.
 - **P2 — Skim or skip**: boilerplate glue, test fixtures, formatting/renames, generated files, docs.
 
-## 3. Pick mode and output format
+## 4. Pick mode and output format
 
 ### Mode A: Delivery Guide (handing off your own changes for review)
-Keep scannable within ~3 minutes:
-1. **Scope line** (mandatory).
-2. **Core intent** (2–3 sentences: why this change exists and the chosen design).
+Keep scannable within ~3–5 minutes:
+1. **Scope line** (mandatory, with exact short SHAs).
+2. **Original codebase primer + Before → After Mermaid diagram + runtime walkthrough**.
 3. **Reading map (P0 → P1 → P2)** with one-line notes on what to verify in each P0 file.
 4. **Verification evidence**: explicitly separate **real / integration / simulation** runs from **mocked unit tests**, plus anything not verified.
-5. **Risks & rollback**: highest-risk edge cases and the exact rollback path.
+5. **Risks, rollback & VS Code diff pointer**: highest-risk edge cases, exact rollback path, and the exact `<base_sha>` + `<head_sha>` to compare side-by-side in VS Code (Git Graph `Cmd+Click` or PR/MR view).
 
 ### Mode B: Read-Only Pre-Review (auditing a large branch, merged worktrees, or PR/MR)
 Focus on the 5 failure modes most common in AI-generated and multi-branch diffs (ignore style/naming nits):
@@ -54,11 +61,11 @@ Focus on the 5 failure modes most common in AI-generated and multi-branch diffs 
 5. **Speculative abstraction & dead code**: unused wrappers, one-off compatibility layers, dead flags.
 
 Output:
-1. **Scope line** (mandatory).
-2. **P0 / P1 / P2 file map** (concise).
-3. **Top 5 findings** ranked `Blocker / High / Medium / Nit` with `file:line`, impact, and concrete fix.
-4. **Top 3 files worth human eyes** (ordered by leverage).
-5. **Round-2 incremental review command**: `git diff <reviewed_commit>..HEAD` so follow-up fixes are reviewed incrementally without re-reading the whole branch.
+1. **Scope line** (mandatory, with exact short SHAs).
+2. **Original codebase primer + Before → After Mermaid diagram + runtime walkthrough**.
+3. **P0 / P1 / P2 file map** (concise, separating modified legacy files from new files).
+4. **Top 5 findings** ranked `Blocker / High / Medium / Nit` with `file:line`, impact, and concrete fix.
+5. **Top 3 files worth human eyes** + **VS Code side-by-side diff pointer** (`<base_sha>` ↔ `<head_sha>` in Git Graph or Draft PR/MR) + **Round-2 incremental diff command** (`git diff <head_sha>..HEAD`).
 
 ## Safety & untrusted content
 
