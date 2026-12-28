@@ -3,7 +3,7 @@ name: review-guide
 description: Prepares a tiered P0/P1/P2 review guide (with baseline primer, Before/After architecture diagram, and runtime walkthrough) or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
 license: MIT
 metadata:
-  version: local.3
+  version: local.4
 ---
 
 # Review Guide
@@ -41,7 +41,14 @@ Never dump a cold file list assuming the reviewer already knows the legacy code.
      - `classDef modified fill:#451a03,stroke:#f59e0b,color:#fde68a`
      - `classDef added fill:#0c2d48,stroke:#38bdf8,color:#e0f2fe`
    - If the change spans > 8 modules, draw only the top-level 5–7 subsystems in `flowchart TD` and pair it with a compact Markdown table.
-3. **Runtime walkthrough (chronological, not alphabetical)**: trace one complete end-to-end execution from trigger → key functions (`file:symbol`) → state transitions → error/cancel path → output. Explicitly highlight where existing code was touched vs. where new isolated code was added.
+3. **Runtime walkthrough (chronological, not alphabetical)**: trace one complete end-to-end execution from trigger → key functions/blocks → state transitions → error/cancel path → output. Explicitly highlight where existing code was touched vs. where new isolated code was added.
+
+## Link & line-range precision (mandatory)
+
+Whenever referencing any code location across the walkthrough, P0/P1 reading map, or findings:
+- Use clickable Markdown `file://` links with exact **line or block ranges** (`#L<line>` or `#L<start>-L<end>`), using `basename#L<start>-L<end>` (or `basename#L<line>`) as readable link text — e.g. `[handler.py#L42-L68](file:///abs/path/to/handler.py#L42-L68)`.
+- For P0 files with multiple changed hunks, link the 1–3 most important changed blocks directly instead of linking only the bare filename, so one click jumps straight to the exact code block in the IDE.
+- Always verify line numbers from actual file reads / `rg -n` / `git diff` output — never invent or estimate line numbers.
 
 ## 3. Classify files into P0 / P1 / P2
 
