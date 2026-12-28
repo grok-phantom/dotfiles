@@ -3,7 +3,7 @@ name: review-guide
 description: Prepares a tiered P0/P1/P2 review guide (with baseline primer, Before/After architecture diagram, and runtime walkthrough) or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
 license: MIT
 metadata:
-  version: local.2
+  version: local.3
 ---
 
 # Review Guide
@@ -33,7 +33,14 @@ Apply these rules in order:
 
 Never dump a cold file list assuming the reviewer already knows the legacy code. Start with:
 1. **Original codebase primer (3–5 lines)**: how the affected subsystem worked **before** this change (entry points, core abstractions, conventions).
-2. **Before → After architecture diagram (Mermaid `flowchart LR` or `sequenceDiagram`)**: visually distinguish **untouched legacy modules**, **modified legacy modules**, and **newly added modules**, plus the boundary between them.
+2. **Before → After architecture diagram (Sidebar-friendly Mermaid `flowchart TD`)**:
+   - **Always use vertical `flowchart TD`** (NEVER `flowchart LR`, which shrinks to unreadable ant-sized text in narrow IDE/Orca sidebars).
+   - Keep it **≤ 8 nodes total**, short 2-line labels (`<br/>`), and **short edge labels (≤ 12 chars)** — put detailed file lists in the reading map below, never stuffed into diagram boxes or arrows.
+   - Use **3 dark-theme-friendly `classDef` styles** so untouched legacy, modified legacy, and new modules stand out at a glance:
+     - `classDef legacy fill:#1e293b,stroke:#64748b,color:#cbd5e1`
+     - `classDef modified fill:#451a03,stroke:#f59e0b,color:#fde68a`
+     - `classDef added fill:#0c2d48,stroke:#38bdf8,color:#e0f2fe`
+   - If the change spans > 8 modules, draw only the top-level 5–7 subsystems in `flowchart TD` and pair it with a compact Markdown table.
 3. **Runtime walkthrough (chronological, not alphabetical)**: trace one complete end-to-end execution from trigger → key functions (`file:symbol`) → state transitions → error/cancel path → output. Explicitly highlight where existing code was touched vs. where new isolated code was added.
 
 ## 3. Classify files into P0 / P1 / P2
