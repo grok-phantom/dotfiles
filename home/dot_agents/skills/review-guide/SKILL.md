@@ -45,10 +45,11 @@ Never dump a cold file list assuming the reviewer already knows the legacy code.
 
 ## Link & line-range precision (mandatory)
 
-Whenever referencing any code location across the walkthrough, P0/P1 reading map, or findings:
-- Use clickable Markdown `file://` links with exact **line or block ranges** (`#L<line>` or `#L<start>-L<end>`), using `basename#L<start>-L<end>` (or `basename#L<line>`) as readable link text — e.g. `[handler.py#L42-L68](file:///abs/path/to/handler.py#L42-L68)`.
-- For P0 files with multiple changed hunks, link the 1–3 most important changed blocks directly instead of linking only the bare filename, so one click jumps straight to the exact code block in the IDE.
-- Always verify line numbers from actual file reads / `rg -n` / `git diff` output — never invent or estimate line numbers.
+Whenever referencing code across the walkthrough, P0/P1 reading map, or findings, use clickable Markdown `file://` links and match granularity to the scope:
+- **Single-line point / entry / exact bug**: `#L<line>` — e.g. `[handler.py#L42](file:///abs/path/to/handler.py#L42)`
+- **Specific function, changed hunk, or logic block**: `#L<start>-L<end>` — e.g. `[handler.py#L42-L68](file:///abs/path/to/handler.py#L42-L68)` (for large P0 files with multiple edits, link the 1–3 key hunks directly)
+- **Whole small new file, config, or self-contained XML/schema**: bare file link — e.g. `[config.yaml](file:///abs/path/to/config.yaml)`
+- Always verify every line number from actual file reads / `rg -n` / `git diff` output — never invent or estimate line numbers.
 
 ## 3. Classify files into P0 / P1 / P2
 
