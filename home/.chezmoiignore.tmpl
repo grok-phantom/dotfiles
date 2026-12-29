@@ -31,15 +31,11 @@ workspace
 .local/share/fonts
 {{ end }}
 
-{{- $claudeProxy := get . "claude_proxy" }}
-{{- if not (kindIs "bool" $claudeProxy) }}
-{{-   $claudeProxy = and (eq .chezmoi.os "darwin") (not (get . "ephemeral")) }}
+{{- $guiProxy := get . "gui_proxy" }}
+{{- if not (kindIs "bool" $guiProxy) }}
+{{-   $guiProxy = and (eq .chezmoi.os "darwin") (not (get . "ephemeral")) }}
 {{- end }}
-{{ if not $claudeProxy }}
-{{- /* Set at all (true or false), so switching automation_git off still removes its entries. */}}
-{{   if not (hasKey . "automation_git") }}
-.claude/settings.json
-{{   end }}
+{{ if not $guiProxy }}
 Library/LaunchAgents/local.dotfiles.gui-proxy.plist
 {{ end }}
 

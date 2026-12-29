@@ -20,11 +20,11 @@
 | `personal_email` / `personal_git_dir` | 通过 `includeIf` 给个人目录（默认 `~/workspace/personal/`）切邮箱 |
 | `personal_git_signing` | macOS 个人目录 SSH 提交签名（需 `personal_email` + `ssh_personal_pubkey`） |
 | `git_hooks_path` | 保留本机工具要求的 `core.hooksPath` |
-| `company` / `ephemeral` / `sudo` / `homebrew` | 机器角色与能力标签（`ephemeral` 默认关闭 `claude_proxy`、跳过外部字体） |
+| `company` / `ephemeral` / `sudo` / `homebrew` | 机器角色与能力标签（`ephemeral` 默认关闭 `gui_proxy`、跳过外部字体） |
 | `hostname` / `osid` | 主机名与 OS/发行版标识 |
 | `proxy_host` / `proxy_http_port` / `proxy_socks_port` | 默认 `127.0.0.1`；macOS `6152`/`6153`，Linux `7890`/`7890` |
-| `claude_proxy` | 非 `ephemeral` macOS 默认 `true`，其他默认 `false` |
-| `automation_git` / `automation_git_global` | Claude 子进程 / 整台无值守主机改走 `gh` HTTPS 凭据 + 本地签名钥 |
+| `gui_proxy` | 控制 macOS 登录会话的 GUI 代理。非 `ephemeral` macOS 默认 `true`，其他默认 `false` |
+| `automation_git_global` | 整台无值守主机改走 `gh` HTTPS 凭据 + 本地签名钥 |
 | `ssh_managed` / `ssh_1password_agent` | 开启托管 `~/.ssh/config`（分类 include）与 macOS 1Password agent |
 | `ssh_personal_fleet` | 本机 `infra` 仓库绝对路径；直接调 `scripts/fleet ssh` 生成 `personal.conf` |
 | `ssh_personal_document` / `ssh_personal_vault` | 无 `infra` 仓库时从 1Password 文档渲染 `personal.conf` |
@@ -36,7 +36,7 @@
 ## Shell、代理与小工具
 
 - Zsh：启用 `SHARE_HISTORY`；按已安装情况加载 `zoxide`、`atuin`、VS Code 集成。`cat`→`bat`/`batcat`，`ls`/`ll`→`eza`，`fd`→`fdfind`，`y`/`yy`/`r`/`ranger`→Yazi（退出切换目录）。
-- 临时会话：`cct [name] [args...]`、`cxt [name] [args...]` 在 `~/workspace/scratch/<name>` 启动 Claude / Codex。
+- 临时会话：`cxt [name] [args...]` 在 `~/workspace/scratch/<name>` 启动 Codex。
 - 代理（`home/private_dot_config/zsh/conf.d/40-proxy.zsh.tmpl`）：`proxyon` / `proxyoff`、`withproxy cmd`、`noproxy cmd`、`sshproxy` / `sshproxy-tunnel`、`proxyon-ssh`（不劫持 `brew` 或 `chezmoi`）。
 - `~/bin`：`jsonfmt`、`port-listen`、`serve-here`、`proxy-check`（均支持 `--help`）。
 

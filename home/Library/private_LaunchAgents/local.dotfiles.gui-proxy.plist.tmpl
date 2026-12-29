@@ -1,5 +1,5 @@
-{{- /* GUI apps (Codex, Claude desktop, ...) do not read shell profiles; set the same local proxy for the
-       login session. Uses proxy_host/proxy_http_port/proxy_socks_port like the shell and Claude Code. */ -}}
+{{- /* GUI apps do not read shell profiles; set the same local proxy for the
+       login session. Uses proxy_host/proxy_http_port/proxy_socks_port like the shell. */ -}}
 {{- $proxy := includeTemplate "proxy.json.tmpl" . | fromJson -}}
 {{- $http := printf "http://%s:%s" $proxy.host $proxy.http_port -}}
 {{- $socks := printf "socks5://%s:%s" $proxy.host $proxy.socks_port -}}

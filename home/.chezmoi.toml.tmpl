@@ -35,9 +35,9 @@
 {{- end -}}
 {{- "" -}}
 
-{{/* Route Claude Code through the local proxy; defaults on only for persistent Macs. */}}
-{{- $claudeProxy := and (eq .chezmoi.os "darwin") (not $ephemeral) -}}
-{{- if hasKey . "claude_proxy" -}}{{- $claudeProxy = .claude_proxy -}}{{- end -}}
+{{/* Set the login session proxy for GUI apps; defaults on only for persistent Macs. */}}
+{{- $guiProxy := and (eq .chezmoi.os "darwin") (not $ephemeral) -}}
+{{- if hasKey . "gui_proxy" -}}{{- $guiProxy = .gui_proxy -}}{{- end -}}
 {{- "" -}}
 
 {{/* Without an explicit choice, no sudo means no Homebrew bootstrap. Existing user-owned installs need no sudo. */}}
@@ -76,14 +76,14 @@
     proxy_host = {{ $proxyHost | quote }}
     proxy_http_port = {{ $proxyHttpPort | quote }}
     proxy_socks_port = {{ $proxySocksPort | quote }}
-    claude_proxy = {{ $claudeProxy }}
+    gui_proxy = {{ $guiProxy }}
 {{ if hasKey . "personal_email" }}
     personal_email = {{ .personal_email | quote }}
 {{ end }}
 {{ if hasKey . "personal_git_dir" }}
     personal_git_dir = {{ .personal_git_dir | quote }}
 {{ end }}
-{{ range $key := list "ssh_managed" "ssh_1password_agent" "personal_git_signing" "automation_git" "automation_git_global" }}
+{{ range $key := list "ssh_managed" "ssh_1password_agent" "personal_git_signing" "automation_git_global" }}
 {{   if hasKey $ $key }}
     {{ $key }} = {{ get $ $key }}
 {{   end }}

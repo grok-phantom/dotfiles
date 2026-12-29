@@ -402,14 +402,16 @@ class TemplateTests(Fixture):
         self.assertIn("autoload/pathogen.vim", vim)
         self.assertNotIn('/mock/brew', vim)
 
-    def test_agent_skills_have_claude_links(self):
-        home = self.repo/'home'
-        skills = {p.name for p in (home/'dot_agents/skills').iterdir() if p.is_dir()}
-        links = {p.name.removeprefix('symlink_'): p.read_text().strip()
-                 for p in (home/'private_dot_claude/skills').iterdir()}
-        manifest = (ROOT/'home/.chezmoidata/skills.yaml').read_text()
-        codex_only = set(re.findall(r'^    - ([a-z0-9._-]+)$', manifest.split('codex_only:')[1].split('\n\n')[0], re.M))
-        self.assertEqual(links, {n: '../../.agents/skills/'+n for n in skills - codex_only})
+    def test_profiles_never_manage_retired_agents(self):
+        for profile in ('core', 'full'):
+            for enabled in (True, False):
+                with self.subTest(profile=profile, enabled=enabled):
+                    extra = {'gui_proxy': enabled, 'claude_proxy': True, 'automation_git': True}
+                    targets = self.chezmoi(profile, True, 'managed', extra=extra).stdout.splitlines()
+                    self.assertIn('.agents/skills/code-simplify/SKILL.md', targets)
+                    self.assertFalse(any(p.split('/')[0] in ('.claude', '.copilot') for p in targets))
+                    self.assertEqual('Library/LaunchAgents/local.dotfiles.gui-proxy.plist' in targets,
+                                     enabled and profile == 'full' and sys.platform == 'darwin')
 
     def test_linux_template_platform_guards(self):
         extra = {'chezmoi': {'os':'linux','arch':'arm64','osRelease':{'id':'ubuntu'}}, 'osid':'linux-ubuntu'}

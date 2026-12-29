@@ -38,8 +38,7 @@
 {{ if get . "automation_git_global" -}}
 {{- $gh := "gh" -}}
 {{- if lookPath "gh" -}}{{- $gh = lookPath "gh" -}}{{- end -}}
-# automation_git_global: all git on this host runs unattended, like automation_git does for
-# Claude Code: credentials and signing use this machine's own keys when configured.
+# Unattended Git uses this host's own credentials and signing key.
 # Last in the file so it wins over the 1Password signer set in personal.conf.
 [credential "https://github.com"]
     helper =

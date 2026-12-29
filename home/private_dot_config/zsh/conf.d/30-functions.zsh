@@ -14,22 +14,16 @@ if command -v yazi >/dev/null 2>&1; then
 fi
 
 # Keep named scratch sessions resumable under ~/workspace/scratch.
-dotfiles_scratch_agent() {
-  local agent=$1 name="${2:-$(date +%Y%m%d-%H%M)}"
-  shift
+cxt() {
+  local name="${1:-$(date +%Y%m%d-%H%M)}"
   (( $# )) && shift
   if [[ "$name" == */* || "$name" == .* ]]; then
-    print -u2 "$agent: name must be a plain directory name"
+    print -u2 "codex: name must be a plain directory name"
     return 1
   fi
   local dir="$HOME/workspace/scratch/$name"
-  mkdir -p -- "$dir" && builtin cd -- "$dir" && command "$agent" "$@"
+  mkdir -p -- "$dir" && builtin cd -- "$dir" && command codex "$@"
 }
-
-# cct [name] [claude args...]: start Claude Code in ~/workspace/scratch/<name>.
-cct() { dotfiles_scratch_agent claude "$@"; }
-# cxt [name] [codex args...]: start Codex in ~/workspace/scratch/<name>.
-cxt() { dotfiles_scratch_agent codex "$@"; }
 
 if [[ $OSTYPE == linux* && -o interactive ]] && (( $+functions[detect-clipboard] )) && ! detect-clipboard; then
   clipcopy() (

@@ -15,11 +15,11 @@ keybind = ctrl+tab=unbind
 keybind = ctrl+shift+tab=unbind
 
 
-# Send Ctrl+J for newline input in Claude Code and Codex, including over SSH/tmux.
+# Send Ctrl+J for newline input in Codex, including over SSH/tmux.
 # In a regular shell this retains the shell's Ctrl+J behavior (usually accept-line).
 keybind = shift+enter=text:\x0a
 
-# Programs may write the clipboard (OSC 52 from Claude Code, tmux, vim) without
+# Programs may write the clipboard (OSC 52 from tmux or vim) without
 # a prompt; reading it still asks, which is the risky direction. No toast on copy.
 clipboard-read = ask
 clipboard-write = allow

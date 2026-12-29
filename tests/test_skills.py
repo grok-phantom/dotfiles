@@ -18,7 +18,7 @@ from dotfiles_lib.common import Stop  # noqa: E402
 
 
 def manifest(**extra):
-    data = {'cli': 'skills@1.10.1', 'local': ['own'], 'external': ['tool-skill'], 'kept': ['by-hand'], 'codex_only': ['docx'],
+    data = {'cli': 'skills@1.10.1', 'local': ['own'], 'external': ['tool-skill', 'docx'], 'kept': ['by-hand'],
             'retired': ['old'], 'upstream': [{'repo': 'Owner/One', 'skills': ['up']},
                                              {'repo': 'Owner/Many', 'skills': ['*'], 'requires': 'sh'},
                                              {'repo': 'Owner/Mac', 'skills': ['mac-only'], 'os': 'darwin'}]}
@@ -33,14 +33,11 @@ class SkillsTests(unittest.TestCase):
         self.target = Path(tmp.name)
         self.home = skills.Home(self.target)
         self.home.agents.mkdir(parents=True)
-        self.home.claude.mkdir(parents=True)
 
-    def skill(self, name, description='does a thing', link=True):
+    def skill(self, name, description='does a thing'):
         directory = self.home.agents/name
         directory.mkdir()
         (directory/'SKILL.md').write_text(f'---\nname: {name}\ndescription: {description}\n---\nbody\n')
-        if link:
-            (self.home.claude/name).symlink_to('../../.agents/skills/'+name)
 
     def lock(self, **sources):
         self.home.lock_file.write_text(json.dumps({'version': 3, 'skills': {n: {'source': s} for n, s in sources.items()}}))
@@ -61,40 +58,41 @@ class SkillsTests(unittest.TestCase):
         with self.assertRaisesRegex(Stop, 'pin'):
             manifest(cli='skills')
 
-    def test_findings_cover_missing_retired_codex_only_and_broken_links(self):
+    def test_findings_cover_missing_retired_and_broken_links(self):
         self.skill('old')
         self.skill('docx')
-        (self.home.claude/'gone').symlink_to('../../.agents/skills/gone')
+        (self.home.agents/'gone').symlink_to('missing')
         kinds = {(k, n) for k, n, _ in skills.findings(manifest(), self.home, 'linux')}
         self.assertIn(('missing', 'own'), kinds)
         self.assertIn(('missing', 'up'), kinds)
         self.assertIn(('missing', 'Owner/Many'), kinds)
         self.assertNotIn(('missing', 'mac-only'), kinds)
         self.assertIn(('retired', 'old'), kinds)
-        self.assertIn(('codex-only', 'docx'), kinds)
         self.assertIn(('broken-link', 'gone'), kinds)
 
     def test_installed_tree_matches(self):
         for name in ('own', 'up', 'from-many'):
             self.skill(name)
-        self.skill('docx', link=False)
+        self.skill('docx')
         self.lock(up='Owner/One', **{'from-many': 'https://github.com/owner/many.git'})
         self.assertEqual(skills.findings(manifest(), self.home, 'linux'), [])
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), [])
 
-    def test_local_skill_can_be_codex_only(self):
-        data = manifest(codex_only=['own', 'docx'])
-        self.skill('own', link=False)
-        kinds = {(k, n) for k, n, _ in skills.findings(data, self.home, 'linux')}
-        self.assertNotIn(('missing', 'own'), kinds)
-        (self.home.claude/'own').symlink_to('../../.agents/skills/own')
-        self.assertIn(('codex-only', 'own'), {(k, n) for k, n, _ in skills.findings(data, self.home, 'linux')})
+    def test_other_agent_trees_do_not_affect_verification_or_cleanup(self):
+        for name in ('.claude', '.copilot'):
+            other = self.target/name/'skills'/'old'
+            other.mkdir(parents=True)
+            (other.parent/'dangling').symlink_to('missing')
+            self.assertNotIn('old', skills.unmanaged(manifest(), self.home, 'linux'))
+            self.assertFalse(any(n in ('old', 'dangling') for _, n, _ in
+                                 skills.findings(manifest(), self.home, 'linux')))
+            skills.plan_changes(manifest(), self.home, 'linux', False)
+            self.assertTrue(other.is_dir())
 
     def test_unmanaged_lists_hand_installed_skills_only(self):
         self.skill('hand-made')
         self.skill('tool-skill')
         self.skill('by-hand')
-        (self.home.claude/'synced').mkdir()
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), ['hand-made'])
 
     def test_local_skills_kept_merges_without_leaking_to_repo(self):
@@ -138,20 +136,31 @@ class SkillsTests(unittest.TestCase):
         calls, out, error = self.run_action('install', manifest())
         self.assertIsNotNone(error)  # the mocked installer adds nothing, so verify still fails
         self.assertFalse((self.home.agents/'old').exists())
-        self.assertFalse((self.home.claude/'old').is_symlink())
-        self.assertFalse((self.home.claude/'docx').exists())
+        self.assertFalse((self.target/'.claude').exists())
+        self.assertFalse((self.target/'.copilot').exists())
         self.assertTrue((self.home.agents/'docx').is_dir())
         backups = list((self.target/'.local/state/dotfiles/skills-backup').glob('*/*'))
         self.assertEqual(sorted(p.name for p in backups), ['.agents_skills_old', '.agents_skills_up'])
         commands = [c for c, _ in calls]
         self.assertIn(['/usr/bin/npx', '-y', 'skills@1.10.1', 'add', 'Owner/One', '-g', '-y', '-s', 'up',
-                       '-a', 'codex', 'claude-code'], commands)
+                       '-a', 'codex'], commands)
         self.assertTrue(all(kw['env']['HOME'] == str(self.target) for _, kw in calls))
         self.assertFalse(any('Owner/Mac' in c for c in commands))
 
-    def test_install_and_upgrade_work_without_yes(self):
-        calls, _, _ = self.run_action('upgrade', manifest(), yes=False)
-        self.assertEqual([c for c, _ in calls], [['/usr/bin/npx', '-y', 'skills@1.10.1', 'update', '-g', '-y']])
+    def test_upgrade_targets_only_installed_codex_skills_from_matching_sources(self):
+        for name in ('up', 'from-many', 'unlisted', 'mac-only', 'manual'):
+            self.skill(name)
+        self.lock(up='Owner/One', unlisted='Owner/One', manual='Other/Repo',
+                  **{'from-many': 'Owner/Many', 'gone': 'Owner/Many', 'mac-only': 'Owner/Mac'})
+        calls, _, error = self.run_action('upgrade', manifest(), yes=False)
+        self.assertIsNone(error)
+        self.assertEqual([c[3:] for c, _ in calls], [
+            ['add', 'Owner/One', '-g', '-y', '-s', 'up', '-a', 'codex'],
+            ['add', 'Owner/Many', '-g', '-y', '-s', 'from-many', '-a', 'codex'],
+        ])
+        self.assertTrue(all(kw['env']['HOME'] == str(self.target) for _, kw in calls))
+
+    def test_install_works_without_yes(self):
         self.skill('old')
         calls, _, error = self.run_action('install', manifest(), yes=False)
         self.assertIsNotNone(error)  # mocked installer adds nothing, so verify still fails

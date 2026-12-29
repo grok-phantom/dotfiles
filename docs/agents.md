@@ -1,22 +1,15 @@
 # AI Agents、Skills、MCP 与 Orca
 
-## Claude Code 设置合并
+## Codex Skills
 
-`home/private_dot_claude/modify_private_settings.json` 只合并代理与 `automation_git` 环境变量，保留用户其他字段：
+Codex 直接读取 `~/.agents/skills/<name>`。安装和升级都明确指定 `-a codex`。升级只刷新清单内已安装、来源匹配且适用于本机的技能。缺少的技能用 `install` 补齐。
 
-- `claude_proxy = true`：写入 `HTTP(S)_PROXY` / `NO_PROXY`（大小写）。
-- `automation_git = true`：写入 `GIT_CONFIG_COUNT=6` 与对应的 `gh` HTTPS 凭据 + 本地签名钥；关闭时移除这组托管键。
-- 无变更时原样透传 `~/.claude/settings.json`，`env` 清空时移除空对象。
-
-## 共享 Skills
-
-正本在 `~/.agents/skills/<name>`（Codex 直接读取），`~/.claude/skills/<name>` 是指向正本的相对软链。清单见 [home/.chezmoidata/skills.yaml](../home/.chezmoidata/skills.yaml)：
+[技能清单](../home/.chezmoidata/skills.yaml) 按来源管理。
 
 - `local`：仓库内自维护 skill（`home/dot_agents/skills/`）。
 - `upstream`：由固定版本的 `npx skills` 安装和更新（支持 `os`、`requires`）。
 - `external`：工具自带，不干预。
 - `kept`：公开清单留空；本机私有 skill 写进 `~/.config/chezmoi/chezmoi.toml` 的 `data.skills_kept`。
-- `codex_only`：不软链进 `~/.claude/skills`。
 - `retired`：`skills install` 会移入 `~/.local/state/dotfiles/skills-backup/`。
 
 ```sh
@@ -47,7 +40,6 @@ op-automation op whoami   # 应显示 SERVICE_ACCOUNT
 /usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=10 <server> /usr/local/libexec/lark-cli-mcp --backend project
 ```
 
-- Claude Code：`claude mcp add -s user feishu -- /usr/bin/ssh -T -o BatchMode=yes <server> /usr/local/libexec/lark-cli-mcp --backend lark`
 - Codex：`codex mcp add feishu -- /usr/bin/ssh -T -o BatchMode=yes <server> /usr/local/libexec/lark-cli-mcp --backend lark`
 - Gemini 桌面 App：命令填 `/usr/bin/ssh`，参数填上面 `ssh` 之后的部分。
 
