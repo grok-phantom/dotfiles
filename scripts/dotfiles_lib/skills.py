@@ -1,7 +1,6 @@
 """Agent skills from home/.chezmoidata/skills.yaml: install, update, verify and audit (Python 3.9+).
 
-Skills live in ~/.agents/skills (read by Codex); Claude Code sees the ones linked from
-~/.claude/skills. Local skills come from this repository through chezmoi, upstream ones
+Codex reads ~/.agents/skills. Local skills come from chezmoi, upstream ones
 from the official `skills` installer, which records them in ~/.agents/.skill-lock.json.
 """
 from collections import Counter
@@ -17,9 +16,6 @@ from .common import Stop, capture, run
 
 NAME = re.compile(r'[a-z0-9][a-z0-9._-]*')
 REPO = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+')
-AGENTS = ['codex', 'claude-code']
-# Claude Code keeps skills synced from the user's account here; they are not ours to manage.
-NOT_SKILLS = {'synced'}
 
 
 def load(args):
@@ -44,7 +40,7 @@ def validate(manifest):
         raise Stop('skills data must be a mapping')
     if not re.fullmatch(r'skills@\d+\.\d+\.\d+', str(manifest.get('cli', ''))):
         raise Stop('skills.cli must pin the installer as skills@X.Y.Z')
-    for key in ('local', 'external', 'kept', 'codex_only', 'retired'):
+    for key in ('local', 'external', 'kept', 'retired'):
         names = manifest.setdefault(key, [])
         if not isinstance(names, list) or any(not isinstance(n, str) or not NAME.fullmatch(n) for n in names):
             raise Stop(f'skills.{key} must be a list of skill names')
@@ -59,9 +55,7 @@ def validate(manifest):
             raise Stop(f"{entry['repo']}: os must be darwin or linux")
         if entry.get('requires') is not None and not NAME.fullmatch(str(entry['requires'])):
             raise Stop(f"{entry['repo']}: requires must be a command name")
-    # codex_only may repeat a local name: it only says where the skill is linked.
     named = [n for key in ('local', 'external', 'kept', 'retired') for n in manifest[key]]
-    named += [n for n in manifest['codex_only'] if n not in manifest['local']]
     named += [n for e in upstream for n in e['skills'] if n != '*']
     repeated = sorted(n for n, count in Counter(named).items() if count > 1)
     if repeated:
@@ -73,7 +67,6 @@ class Home:
     def __init__(self, target):
         self.target = target
         self.agents = target/'.agents/skills'
-        self.claude = target/'.claude/skills'
         self.lock_file = target/'.agents/.skill-lock.json'
 
     @staticmethod
@@ -81,7 +74,7 @@ class Home:
         if not directory.is_dir():
             return set()
         return {p.name for p in directory.iterdir()
-                if not p.name.startswith('.') and p.name not in NOT_SKILLS and (p.is_symlink() or p.is_dir())}
+                if not p.name.startswith('.') and (p.is_symlink() or p.is_dir())}
 
     def lock(self):
         """Skill name -> lowercase owner/repo, as the official installer recorded it."""
@@ -122,29 +115,23 @@ def expected(manifest, system):
 
 
 def findings(manifest, home, system):
-    """Problems verify fails on: missing, retired or Claude-linked Codex-only skills, broken links."""
+    """Problems verify fails on: missing or retired skills and broken links."""
     entries, names = expected(manifest, system)
-    agents, claude, lock = home.names(home.agents), home.names(home.claude), home.lock()
+    agents, lock = home.names(home.agents), home.lock()
     found = []
     for name in sorted(set(manifest['local']) | names):
         if not (home.agents/name/'SKILL.md').is_file():
             found.append(('missing', name, 'not in ~/.agents/skills'))
-        elif name not in claude and name not in manifest['codex_only']:
-            found.append(('missing', name, 'not linked into ~/.claude/skills'))
     for entry in entries:
         if '*' in entry['skills'] and entry['repo'].lower() not in lock.values():
             found.append(('missing', entry['repo'], 'no skill installed from it'))
     for name in manifest['retired']:
-        where = [label for label, present in (('~/.agents', name in agents), ('~/.claude', name in claude)) if present]
-        if where:
-            found.append(('retired', name, 'still in ' + ' and '.join(where)))
-    for name in manifest['codex_only']:
-        if name in claude:
-            found.append(('codex-only', name, 'linked into ~/.claude/skills'))
-    for directory in (home.agents, home.claude):
-        for name in sorted(home.names(directory)):
-            if (directory/name).is_symlink() and not (directory/name).exists():
-                found.append(('broken-link', name, str(directory/name).replace(str(home.target), '~')))
+        if name in agents:
+            found.append(('retired', name, 'still in ~/.agents'))
+    for name in sorted(agents):
+        path = home.agents/name
+        if path.is_symlink() and not path.exists():
+            found.append(('broken-link', name, str(path).replace(str(home.target), '~')))
     return found
 
 
@@ -152,10 +139,10 @@ def unmanaged(manifest, home, system):
     """Installed skills that the manifest does not account for."""
     sources = {e['repo'].lower() for e in manifest['upstream']}
     known = set(manifest['local']) | set(manifest['external']) | set(manifest['kept'])
-    known |= set(manifest['codex_only']) | set(manifest['retired'])
+    known |= set(manifest['retired'])
     known |= {n for e in manifest['upstream'] for n in e['skills'] if n != '*'}
     lock = home.lock()
-    installed = home.names(home.agents) | home.names(home.claude)
+    installed = home.names(home.agents)
     return sorted(n for n in installed if n not in known and lock.get(n) not in sources)
 
 
@@ -189,22 +176,25 @@ def installed(entry, home, lock):
 
 
 def plan_changes(manifest, home, system, dry_run):
-    """Retired and Codex-only cleanup, plus clearing hand-made copies the installer would collide with."""
+    """Move retired skills and copies that would shadow upstream installs."""
     backup = BackupDir(home)
     entries, _ = expected(manifest, system)
     lock = home.lock()
     for name in manifest['retired']:
-        move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
         move_aside(home.agents/name, backup, f'~/.agents/skills/{name}', dry_run)
-    for name in manifest['codex_only']:
-        move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
     for entry in entries:
         for name in entry['skills']:
             if name != '*' and lock.get(name) != entry['repo'].lower():
                 # A repo-managed or copied version would shadow the upstream install.
-                move_aside(home.claude/name, backup, f'~/.claude/skills/{name}', dry_run)
                 move_aside(home.agents/name, backup, f'~/.agents/skills/{name}', dry_run)
     return entries, backup
+
+
+def add_skills(manifest, args, repo, names):
+    # The global update command auto-detects agents and can recreate unwanted links.
+    command, env = installer(manifest, args)
+    run(command + ['add', repo, '-g', '-y', '-s', *names, '-a', 'codex'], env=env,
+        stage='skills add ' + repo)
 
 
 def run_skills(args, machine):
@@ -228,9 +218,16 @@ def run_skills(args, machine):
         print('Skills match skills.yaml.')
         return
     if args.action == 'upgrade':
-        command, env = installer(manifest, args)
-        print('Updating upstream skills...', flush=True)
-        run(command + ['update', '-g', '-y'], env=env, stage='skills update')
+        lock = home.lock()
+        entries, _ = expected(manifest, system)
+        for entry in entries:
+            repo = entry['repo']
+            names = sorted(name for name, source in lock.items()
+                           if source == repo.lower() and NAME.fullmatch(name)
+                           and ('*' in entry['skills'] or name in entry['skills'])
+                           and (home.agents/name/'SKILL.md').is_file())
+            if names:
+                add_skills(manifest, args, repo, names)
         print('Upstream skills updated; local skills change only through this repository.')
         return
     dry_run = args.action == 'plan'
@@ -244,9 +241,7 @@ def run_skills(args, machine):
         print(f"  add {entry['repo']}: {' '.join(selected)}")
         if dry_run:
             continue
-        command, env = installer(manifest, args)
-        run(command + ['add', entry['repo'], '-g', '-y', '-s', *selected, '-a', *AGENTS], env=env,
-            stage='skills add ' + entry['repo'])
+        add_skills(manifest, args, entry['repo'], selected)
     if dry_run:
         print('Plan only. Moved copies go to ~/.local/state/dotfiles/skills-backup/<time>/.')
         return

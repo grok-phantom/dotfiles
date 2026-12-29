@@ -25,7 +25,7 @@ source tree，而不是通用软件项目。
 - `home/.chezmoiexternal.toml.tmpl` 声明外部获取的 archives、repositories、
   fonts 和 plugins。
 - `home/.chezmoiignore.tmpl` 控制不同平台、profile 和本机开关下哪些目标被忽略；
-  按机器开启的功能（SSH、Claude）都在这里守卫。
+  按机器开启的功能（SSH、GUI 代理）都在这里守卫。
 - `home/.chezmoitemplates/` 放多个目标共用的模板（代理地址等）。
 - `scripts/software` 管理软件包、Miniforge 和 skills，共用实现放在 `scripts/dotfiles_lib/`；
   配置直接用原生 `chezmoi` 管理；`scripts/check-linux` 只读检查 Debian/Ubuntu 部署前置条件。
@@ -34,9 +34,7 @@ source tree，而不是通用软件项目。
   `home/private_dot_config/zsh/conf.d/` 定义交互式 shell 行为。
 - `home/private_dot_config/` 映射到 `~/.config/` 下的 private files。
 - `home/bin/` 映射到 `~/bin`：SSH 临时主机、workspace、代理与检查脚本。
-- `home/private_dot_claude/` 是 Claude Code 的 `modify_` 模板，只合并代理与 `automation_git` 环境变量。
-- `home/dot_agents/skills/` 是两者共用的 skill 正本，`home/private_dot_claude/skills/`
-  是指向它的软链接，见 `docs/agents.md`。
+- `home/dot_agents/skills/` 是 Codex 读取的 skill 正本，见 `docs/agents.md`。
   只放自写或本地改过、可公开再分发、不含个人路径的 skill；与上游一致的用官方安装器。
 - `home/Library/` 是 macOS-specific target content。
 - `docs/` 是用户文档，`README.md` 是导航；`tests/` 由 `./scripts/test all` 运行。
@@ -79,7 +77,7 @@ source tree，而不是通用软件项目。
 - 脚本和文档里不写具体主机名或地址。
 - 在远端执行的命令走登录 shell（`"$SHELL" -l`），否则拿不到 Homebrew 的 PATH。
 - 远端不能有需要在它屏幕上点的确认：SSH 会话里的签名、push 走转发 agent，
-  Claude 自己跑的 git 用 `automation_git`，整台远端主机用 `automation_git_global`。
+  整台远端主机用 `automation_git_global`。
 - agent hooks 由本机 data 开关逐机启用；缺工具时静默跳过并返回 0，绝不让 agent 失败；
   合并时保留用户手写的 hooks，关闭开关再 apply 能清理自己加的条目。
 - 日常 agent 工作使用 Orca；先读取当前 CLI 的 `orca skills get orca-cli`。

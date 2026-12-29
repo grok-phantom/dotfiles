@@ -44,86 +44,19 @@ class LocalChoicesTests(base.Fixture):
         expected = ('6152','6153') if sys.platform == 'darwin' else ('7890','7890')
         self.assertEqual((rendered['proxy_http_port'],rendered['proxy_socks_port']), expected)
 
-    def test_claude_proxy_defaults_to_persistent_macs_only(self):
+    def test_gui_proxy_defaults_to_persistent_macs_only(self):
         expected = sys.platform == 'darwin'
-        self.assertIs(self.render_init({})['claude_proxy'], expected)
-        self.assertIs(self.render_init({'ephemeral': True})['claude_proxy'], False)
-        self.assertIs(self.render_init({'claude_proxy': not expected})['claude_proxy'], not expected)
-        self.assertIs(self.render_init({'automation_git': True})['automation_git'], True)
-        self.assertNotIn('automation_git', self.render_init({}))
+        self.assertIs(self.render_init({})['gui_proxy'], expected)
+        self.assertIs(self.render_init({'ephemeral': True})['gui_proxy'], False)
+        self.assertIs(self.render_init({'gui_proxy': not expected})['gui_proxy'], not expected)
 
-    def render_claude(self, data, settings):
-        self.config.write_text(json.dumps({'data': dict(profile='full', ephemeral=False, skip_externals=True, **data)}))
-        (self.target/'.claude').mkdir(exist_ok=True)
-        if settings is not None:
-            (self.target/'.claude/settings.json').write_text(settings)
-        chezmoi = ['chezmoi', '--source', self.repo, '--destination', self.target, '--config', self.config,
-                   '--persistent-state', self.root/'state', '--cache', self.root/'cache', '--refresh-externals=never']
-        managed = self.cmd(chezmoi + ['managed', '--include=files', self.target/'.claude']).stdout.split()
-        if '.claude/settings.json' not in managed:
-            return None
-        return self.cmd(chezmoi + ['cat', self.target/'.claude/settings.json']).stdout
-
-    def test_claude_settings_merge_and_toggle(self):
-        self.assertIsNone(self.render_claude({'claude_proxy': False}, None))
-        merged = json.loads(self.render_claude({'claude_proxy': True, 'proxy_host': '127.0.0.1',
-            'proxy_http_port': '18080'}, '{"theme":"dark","env":{"KEEP":"1"}}'))
-        self.assertEqual(merged['theme'], 'dark')
-        self.assertEqual(merged['env']['KEEP'], '1')
-        self.assertEqual(merged['env']['HTTPS_PROXY'], 'http://127.0.0.1:18080')
-        # Already-correct files pass through byte for byte so app formatting is kept.
-        current = json.dumps({'z': 1, 'env': merged['env']})
-        entry = self.render_claude({'claude_proxy': True, 'proxy_host': '127.0.0.1',
-            'proxy_http_port': '18080'}, current)
-        self.assertEqual(entry, current)
-
-    def test_automation_git_adds_and_removes_only_its_git_config(self):
-        data = {'claude_proxy': False, 'automation_git': True}
-        merged = json.loads(self.render_claude(data, '{"env":{"KEEP":"1"}}'))
-        env = merged['env']
-        self.assertNotIn('HTTPS_PROXY', env)
-        self.assertEqual(env['KEEP'], '1')
-        pairs = [(env[f'GIT_CONFIG_KEY_{i}'], env[f'GIT_CONFIG_VALUE_{i}']) for i in range(int(env['GIT_CONFIG_COUNT']))]
-        self.assertIn(('url.https://github.com/.insteadOf', 'git@github.com:'), pairs)
-        self.assertIn(('gpg.ssh.program', 'ssh-keygen'), pairs)
-        self.assertIn(('user.signingkey', f'{self.target}/.ssh/automation-signing'), pairs)
-        # The empty helper resets inherited helpers before gh's is added.
-        helpers = [value for key, value in pairs if key == 'credential.https://github.com.helper']
-        self.assertEqual(helpers[0], '')
-        self.assertTrue(helpers[1].endswith('auth git-credential'))
-        # Turning the switch off (proxy still managed) removes the git entries and nothing else.
-        off = json.loads(self.render_claude({'claude_proxy': True, 'proxy_host': '127.0.0.1',
-            'proxy_http_port': '18080'}, json.dumps(merged)))
-        self.assertFalse([key for key in off['env'] if key.startswith('GIT_CONFIG_')])
-        self.assertEqual(off['env']['KEEP'], '1')
-        # Off without the proxy (nothing else managed) still removes them and preserves KEEP.
-        bare_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(merged))
-        self.assertTrue(bare_raw.endswith('\n'))
-        self.assertFalse(bare_raw.endswith('\n\n'))
-        self.assertEqual(json.loads(bare_raw), {'env': {'KEEP': '1'}})
-        # When no other env entries remain, empty env object is dropped.
-        only_git = dict(merged, env={k: v for k, v in merged['env'].items() if k != 'KEEP'})
-        empty_raw = self.render_claude({'claude_proxy': False, 'automation_git': False}, json.dumps(only_git))
-        self.assertTrue(empty_raw.endswith('\n'))
-        self.assertFalse(empty_raw.endswith('\n\n'))
-        self.assertEqual(json.loads(empty_raw), {})
-        # Turning automation_git on replaces any existing GIT_CONFIG_* entries cleanly;
-        # turning it off removes the managed 6-entry block while leaving unrelated keys alone.
-        cases = [
-            ('{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"core.pager","GIT_CONFIG_VALUE_0":"cat"}}',
-             {'env': {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.pager', 'GIT_CONFIG_VALUE_0': 'cat'}}),
-            ('{"env":{"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"credential.https://github.com.helper","GIT_CONFIG_VALUE_0":"manual"}}',
-             {'env': {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'credential.https://github.com.helper', 'GIT_CONFIG_VALUE_0': 'manual'}}),
-            (json.dumps({'env': dict(merged['env'], GIT_CONFIG_GLOBAL='/tmp/custom.gitconfig')}),
-             {'env': {'GIT_CONFIG_GLOBAL': '/tmp/custom.gitconfig', 'KEEP': '1'}}),
-        ]
-        for manual, expected_off in cases:
-            with self.subTest(manual=manual[:60]):
-                kept = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': False}, manual))
-                self.assertEqual(kept, expected_off)
-                replaced = json.loads(self.render_claude({'claude_proxy': False, 'automation_git': True}, manual))
-                self.assertEqual(replaced['env']['GIT_CONFIG_COUNT'], '6')
-                self.assertNotIn('GIT_CONFIG_GLOBAL', replaced['env'])
+    def test_reinit_drops_retired_keys_but_preserves_host_signing(self):
+        rendered = self.render_init({'claude_proxy': True, 'automation_git': True,
+                                     'automation_git_global': True, 'gui_proxy': False})
+        self.assertNotIn('claude_proxy', rendered)
+        self.assertNotIn('automation_git', rendered)
+        self.assertIs(rendered['automation_git_global'], True)
+        self.assertIs(rendered['gui_proxy'], False)
 
     def test_full_shell_does_not_load_removed_tldr_plugin(self):
         rendered = self.cmd(['chezmoi', '--source', self.repo, '--destination', self.target,

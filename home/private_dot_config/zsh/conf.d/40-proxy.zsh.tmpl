@@ -22,8 +22,6 @@ proxyon() {
   export NO_PROXY="$no_proxy"
 }
 
-# Helpers called by other functions take no leading _: Claude Code's shell
-# snapshot drops _-prefixed functions, which would break their callers there.
 # Sets remote_http_port/remote_socks_port in the caller, which declares them local.
 dotfiles_remote_proxy_ports() {
   remote_http_port="${SSH_PROXY_REMOTE_HTTP_PORT:-7890}"
