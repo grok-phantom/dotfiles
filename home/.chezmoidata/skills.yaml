@@ -9,8 +9,9 @@ skills:
   local:
     - architecture-critic
     - code-simplify
+    - engineering-coach
     - ppt-style-director
-    - product-architecture-coach
+    - repo-anatomy
     - review-guide
     - systematic-debugging
 
@@ -71,6 +72,7 @@ skills:
     - herdr
     - import-memory
     - morning
+    - product-architecture-coach
     - project-skill-audit
     - review-and-simplify-changes
     - review-animations

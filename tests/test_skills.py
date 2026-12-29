@@ -49,8 +49,12 @@ class SkillsTests(unittest.TestCase):
                                    '{{ .skills | toJson }}'], capture_output=True, text=True, check=True,
                                   env=dict(os.environ, HOME=str(self.target))).stdout
         data = skills.validate(json.loads(rendered))
-        self.assertEqual(sorted(data['local']),
-                         sorted(p.name for p in (ROOT/'home/dot_agents/skills').iterdir() if p.is_dir()))
+        local_dirs = sorted(p for p in (ROOT/'home/dot_agents/skills').iterdir() if p.is_dir())
+        self.assertEqual(sorted(data['local']), [p.name for p in local_dirs])
+        for p in local_dirs:
+            self.assertRegex((p/'SKILL.md').read_text(), rf'(?m)^name:\s*{p.name}\s*$')
+        self.assertNotIn('product-architecture-coach', data['local'])
+        self.assertIn('product-architecture-coach', data['retired'])
 
     def test_validate_rejects_duplicates_and_unpinned_cli(self):
         with self.assertRaisesRegex(Stop, 'more than once'):

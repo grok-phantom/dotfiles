@@ -3,7 +3,7 @@ name: review-guide
 description: Prepares a tiered P0/P1/P2 review guide (with baseline primer, Before/After architecture diagram, and runtime walkthrough) or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
 license: MIT
 metadata:
-  version: local.4
+  version: local.5
 ---
 
 # Review Guide
@@ -12,8 +12,10 @@ Read-only skill for turning large diffs into a fast, high-signal human review �
 
 ## 1. Resolve & declare the exact scope
 
-Always resolve the scope first and print it as the **very first line** of output so the user can immediately catch a wrong baseline:
-`Scope: <branch or PR/MR> (<base_sha>..<head_sha>, <N> commits, <X> files +<A>/-<B>)`
+Always resolve the scope first and print these header lines at the **very top** of output so the user can immediately catch a wrong baseline or missing contract:
+`Scope: <branch or PR/MR> (<base_sha>..<head_sha or WORKTREE>, <N> commits, <X> files +<A>/-<B>)`
+`Base: <target_ref> (<how resolved>)`
+`Spec: <PR/MR body | worktree comment | user context | none (conformance skipped)>`
 
 Apply these rules in order:
 1. **Explicit user scope** (always wins):
@@ -22,10 +24,16 @@ Apply these rules in order:
    - PR / MR number (`PR #12`, `MR !42`) → `gh pr diff` / `glab mr diff` + metadata
    - Path or sub-repo filter → append `-- <paths>`
 2. **Automatic default when unspecified**:
-   - Dirty working tree (staged, unstaged, or untracked files) → `git diff HEAD` plus untracked files.
-   - Clean tree on a feature branch → compute merge-base against `@{u}`, else `origin/main` / `origin/master` / remote default HEAD, and diff `<base>...HEAD`.
-   - Google `repo` workspace (`.repo/` exists at root) → run `repo status` / per-subrepo checks against upstream or manifest baseline; report only modified or ahead sub-repos and skip clean ones.
-   - Ambiguous/detached branch with no clear base → list the last 5 commits and ask, or review `HEAD~1..HEAD` with an explicit warning.
+   - Resolve `<target_base>` in strict order (note: the git remote is NOT always named `origin` — inspect `git remote` / `$REPO_REMOTE` first):
+     1. **Open PR / MR target**: `gh pr view --json baseRefName -q .baseRefName` or `glab mr view --output json` (`target_branch`), resolved against its remote tracking ref.
+     2. **Long-lived / integration branch guard**: if the current branch is itself a long-lived or integration branch (`main`, `master`, `develop`, `release/*`, `integration/*`, `proj/*`, `*proj/*`), use its own `@{u}` (reviewing unpushed `@{u}..HEAD` plus any dirty working-tree changes) — NEVER fall back to `main` and pull in hundreds of historical integration commits.
+     3. **Google `repo` sub-project** (`.git` points into `.repo/projects/...`, where `HEAD` is often detached and `$REPO_REMOTE` may not be `origin`): prefer an integration branch tracked by the checkout, else `$REPO_LREV` or `refs/remotes/m/<manifest-branch>` (strip `refs/heads/` when resolving `$REPO_RREV`). At the `.repo/` workspace root, discover modified **or ahead** sub-repos via `repo forall -p -c 'git status --short; git log --oneline "$REPO_LREV"..HEAD'` (`repo status` alone misses committed-but-unpushed sub-repo work).
+     4. **Feature branch upstream**: `@{u}` **only when** its short branch name differs from the current branch name (after `git push -u`, a same-named `@{u}` on a feature branch equals `HEAD` and would yield an empty diff).
+     5. **Remote default**: `refs/remotes/<remote>/HEAD` (else `<remote>/main` or `<remote>/master`).
+   - **Sanity stop (>30 commits or conflicting candidates)**: if `<base>..HEAD` exceeds ~30 commits on a feature review, or if two candidate integration bases (e.g. manifest revision vs. a newer project integration branch) disagree, **stop**, list the candidate base refs with their ahead-commit counts, and ask the user before dumping a noisy review.
+   - Compute `<base> = git merge-base <target_base> HEAD`:
+     - Clean tree (`<base> != HEAD`) → diff `<base>...HEAD`.
+     - Dirty working tree (staged, unstaged, or untracked files) → if `<base> != HEAD`, cover **all branch + uncommitted changes** via `git diff <base>` plus untracked files (`<base_sha>..WORKTREE`); if `<base> == HEAD`, run `git diff HEAD` plus untracked files.
 
 **Large-diff guard (>50 files or >3,000 changed lines):** classify every file from `--stat` into P0 / P1 / P2 first, then read all P0 diffs and modified existing files in full, and sample P1 selectively. Never spend context reading P2 boilerplate, lockfiles, or fixtures line by line.
 
@@ -59,6 +67,8 @@ Whenever referencing code across the walkthrough, P0/P1 reading map, or findings
 
 ## 4. Pick mode and output format
 
+**Small-patch shortcut (`① Patch`, ≤ 3 files and < 80 changed lines)**: when asked for a brief MR/PR note on a trivial patch, skip the Mermaid diagram and output a compact 10-line block (`Scope/Base`, 3-line change summary, verification evidence, rollback).
+
 ### Mode A: Delivery Guide (handing off your own changes for review)
 Keep scannable within ~3–5 minutes:
 1. **Scope line** (mandatory, with exact short SHAs).
@@ -68,7 +78,9 @@ Keep scannable within ~3–5 minutes:
 5. **Risks, rollback & VS Code diff pointer**: highest-risk edge cases, exact rollback path, and the exact `<base_sha>` + `<head_sha>` to compare side-by-side in VS Code (Git Graph `Cmd+Click` or PR/MR view).
 
 ### Mode B: Read-Only Pre-Review (auditing a large branch, merged worktrees, or PR/MR)
-Focus on the 5 failure modes most common in AI-generated and multi-branch diffs (ignore style/naming nits):
+Locate any preceding 1-page Spec / contract in order: **PR/MR description body** (`gh pr view` / `glab mr view`) → **Orca worktree comment** (`orca worktree show` when available) → **user-pasted context**, plus any repo `AGENTS.md`. Report the source on the `Spec:` header line; when found, verify **Spec & boundary conformance first**: flag silent contract compromises, project/scene-specific customization leaking into generic core modules, or out-of-scope refactor smear (changes outside the agreed contract that belonged in `Deferred`).
+
+Also audit the 5 failure modes most common in AI-generated and multi-branch diffs (ignore style/naming nits):
 1. **Cancellation, timeout & recovery**: state cleanup on mid-flight cancel, retry, duplicate trigger, or dependency drop.
 2. **Weak or self-referential tests**: tests that only assert non-error or test mocks instead of real behavior.
 3. **Cross-module contract drift**: mismatched names, units, defaults, config keys, or manifest pins.
