@@ -114,14 +114,36 @@ def expected(manifest, system):
     return entries, {n for e in entries for n in e['skills'] if n != '*'}
 
 
-def findings(manifest, home, system):
-    """Problems verify fails on: missing or retired skills and broken links."""
+def _tree_files(root):
+    return {
+        p.relative_to(root).as_posix(): p
+        for p in root.rglob('*')
+        if p.is_file() and not any(part.startswith('.') or part == '__pycache__'
+                                   for part in p.relative_to(root).parts)
+    }
+
+
+def _local_drifted(source_dir, target_dir):
+    source_files = _tree_files(source_dir)
+    target_files = _tree_files(target_dir)
+    if set(source_files) != set(target_files):
+        return True
+    return any(source_files[rel].read_bytes() != target_files[rel].read_bytes() for rel in source_files)
+
+
+def findings(manifest, home, system, source=None):
+    """Problems verify fails on: missing, drifted, or retired skills and broken links."""
     entries, names = expected(manifest, system)
     agents, lock = home.names(home.agents), home.lock()
+    local_set = set(manifest['local'])
     found = []
-    for name in sorted(set(manifest['local']) | names):
-        if not (home.agents/name/'SKILL.md').is_file():
+    for name in sorted(local_set | names):
+        target_dir = home.agents/name
+        if not (target_dir/'SKILL.md').is_file():
             found.append(('missing', name, 'not in ~/.agents/skills'))
+        elif name in local_set and source is not None and (source/name).is_dir():
+            if _local_drifted(source/name, target_dir):
+                found.append(('drifted', name, 'differs from home/dot_agents/skills; run chezmoi apply'))
     for entry in entries:
         if '*' in entry['skills'] and entry['repo'].lower() not in lock.values():
             found.append(('missing', entry['repo'], 'no skill installed from it'))
@@ -203,8 +225,9 @@ def run_skills(args, machine):
     manifest = load(args)
     system = 'darwin' if machine[0] == 'Darwin' else 'linux'
     home = Home(args.target)
+    source = Path(args.repo)/'home/dot_agents/skills'
     if args.action in ('verify', 'audit'):
-        problems = findings(manifest, home, system)
+        problems = findings(manifest, home, system, source=source)
         for kind, name, detail in problems:
             print(f'{kind}: {name}: {detail}')
         if args.action == 'audit':
@@ -247,7 +270,7 @@ def run_skills(args, machine):
         return
     if backup.path is not None:
         print('Backups: ' + str(backup.path).replace(str(home.target), '~'))
-    problems = findings(manifest, home, system)
+    problems = findings(manifest, home, system, source=source)
     if problems:
         for kind, name, detail in problems:
             print(f'{kind}: {name}: {detail}')

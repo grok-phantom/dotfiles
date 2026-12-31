@@ -82,6 +82,32 @@ class SkillsTests(unittest.TestCase):
         self.assertEqual(skills.findings(manifest(), self.home, 'linux'), [])
         self.assertEqual(skills.unmanaged(manifest(), self.home, 'linux'), [])
 
+    def test_findings_detect_local_skill_content_drift(self):
+        source = self.target/'source-skills'
+        (source/'own'/'agents').mkdir(parents=True)
+        (source/'own'/'SKILL.md').write_text('---\nname: own\nmetadata:\n  version: local.6\n---\nnew\n')
+        (source/'own'/'agents'/'openai.yaml').write_text('policy:\n  allow_implicit_invocation: false\n')
+
+        for name in ('up', 'from-many'):
+            self.skill(name)
+        self.lock(up='Owner/One', **{'from-many': 'Owner/Many'})
+
+        # Stale deployed SKILL.md is caught even though the file exists.
+        (self.home.agents/'own'/'agents').mkdir(parents=True)
+        (self.home.agents/'own'/'SKILL.md').write_text('---\nname: own\nmetadata:\n  version: local.4\n---\nold\n')
+        (self.home.agents/'own'/'agents'/'openai.yaml').write_text('policy:\n  allow_implicit_invocation: false\n')
+        kinds = {(k, n) for k, n, _ in skills.findings(manifest(), self.home, 'linux', source=source)}
+        self.assertEqual(kinds, {('drifted', 'own')})
+
+        # Matching source and deployed files clears the finding.
+        (self.home.agents/'own'/'SKILL.md').write_text((source/'own'/'SKILL.md').read_text())
+        self.assertEqual(skills.findings(manifest(), self.home, 'linux', source=source), [])
+
+        # Extra stale file in target is also detected as drift.
+        (self.home.agents/'own'/'stale.md').write_text('leftover\n')
+        kinds = {(k, n) for k, n, _ in skills.findings(manifest(), self.home, 'linux', source=source)}
+        self.assertEqual(kinds, {('drifted', 'own')})
+
     def test_other_agent_trees_do_not_affect_verification_or_cleanup(self):
         for name in ('.claude', '.copilot'):
             other = self.target/name/'skills'/'old'

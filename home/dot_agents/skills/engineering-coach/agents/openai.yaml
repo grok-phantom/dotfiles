@@ -1,3 +1,5 @@
 interface:
   display_name: "工程与架构演进教练"
   short_description: "通过先锁代码事实、你切第一刀与盲区追问，训练高密度 Spec、边界切分与可测性架构功力"
+policy:
+  allow_implicit_invocation: false

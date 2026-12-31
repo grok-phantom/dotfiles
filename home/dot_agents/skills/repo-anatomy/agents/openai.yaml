@@ -1,3 +1,5 @@
 interface:
   display_name: "标杆源码解剖与内化"
   short_description: "按反目标与窄腰、核心类型热路径、隔离舱与物理护栏四刀深度解剖开源代码库并提炼可移植手法"
+policy:
+  allow_implicit_invocation: false

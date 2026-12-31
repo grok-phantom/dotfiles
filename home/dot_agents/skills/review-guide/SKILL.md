@@ -3,7 +3,7 @@ name: review-guide
 description: Prepares a tiered P0/P1/P2 review guide (with baseline primer, Before/After architecture diagram, and runtime walkthrough) or runs a read-only pre-review on a branch, commit range, PR/MR, uncommitted diff, or Google repo multi-repo workspace. Use when delivering medium/large changes for human review or before reviewing large AI-generated or multi-branch diffs.
 license: MIT
 metadata:
-  version: local.5
+  version: local.6
 ---
 
 # Review Guide
@@ -15,7 +15,7 @@ Read-only skill for turning large diffs into a fast, high-signal human review �
 Always resolve the scope first and print these header lines at the **very top** of output so the user can immediately catch a wrong baseline or missing contract:
 `Scope: <branch or PR/MR> (<base_sha>..<head_sha or WORKTREE>, <N> commits, <X> files +<A>/-<B>)`
 `Base: <target_ref> (<how resolved>)`
-`Spec: <PR/MR body | worktree comment | user context | none (conformance skipped)>`
+`Spec: <PR/MR body | worktree comment | user context | missing (contract conformance incomplete)>`
 
 Apply these rules in order:
 1. **Explicit user scope** (always wins):
@@ -78,7 +78,7 @@ Keep scannable within ~3–5 minutes:
 5. **Risks, rollback & VS Code diff pointer**: highest-risk edge cases, exact rollback path, and the exact `<base_sha>` + `<head_sha>` to compare side-by-side in VS Code (Git Graph `Cmd+Click` or PR/MR view).
 
 ### Mode B: Read-Only Pre-Review (auditing a large branch, merged worktrees, or PR/MR)
-Locate any preceding 1-page Spec / contract in order: **PR/MR description body** (`gh pr view` / `glab mr view`) → **Orca worktree comment** (`orca worktree show` when available) → **user-pasted context**, plus any repo `AGENTS.md`. Report the source on the `Spec:` header line; when found, verify **Spec & boundary conformance first**: flag silent contract compromises, project/scene-specific customization leaking into generic core modules, or out-of-scope refactor smear (changes outside the agreed contract that belonged in `Deferred`).
+Locate any preceding 1-page Spec / contract in order: **PR/MR description body** (`gh pr view` / `glab mr view`) → **Orca worktree comment** (`orca worktree show` when available) → **user-pasted context**, plus any repo `AGENTS.md`. Report the source on the `Spec:` header line; when found, verify **Spec & boundary conformance first**: flag silent contract compromises, project/scene-specific customization leaking into generic core modules, or out-of-scope refactor smear (changes outside the agreed contract that belonged in `Deferred`). If no Spec / contract can be found on a Spec or infrastructure Spike review, continue the code-risk pre-review, but explicitly mark `Spec: missing (contract conformance incomplete)` and never claim Spec conformance passed. If a Mode A delivery guide already exists in the PR/MR body or thread, keep Mode B delta-focused (Spec conformance, net-new findings, evidence gaps, and top files worth human eyes) instead of repeating the full primer.
 
 Also audit the 5 failure modes most common in AI-generated and multi-branch diffs (ignore style/naming nits):
 1. **Cancellation, timeout & recovery**: state cleanup on mid-flight cancel, retry, duplicate trigger, or dependency drop.

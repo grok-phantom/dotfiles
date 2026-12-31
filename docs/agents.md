@@ -1,14 +1,16 @@
 # AI Agents、Skills、MCP 与 Orca
 
-## Codex Skills
+## Agent Skills 分发与发现
 
-Codex 直接读取 `~/.agents/skills/<name>`。安装和升级都明确指定 `-a codex`。升级只刷新清单内已安装、来源匹配且适用于本机的技能。缺少的技能用 `install` 补齐。
+自维护技能唯一源码位于 `home/dot_agents/skills/`，经 `chezmoi` 部署至 `~/.agents/skills/`（不走 `npx skills`，`skills upgrade` 不会改动它们）。上游技能由 `./scripts/software skills` 管理，安装和升级明确指定 `-a codex`，不自动扩展安装目标，也不维护多份目录软链或同名副本。
+
+Codex 与 Antigravity CLI（`agy`）各自通过原生发现机制复用 `~/.agents/skills/` 下的同一份技能。客户端专属技能目录仅在实际验证发现机制不兼容时按需适配。升级只刷新清单内已安装、来源匹配且适用于本机的上游技能；缺少的技能用 `install` 补齐；`verify` 同时校验 `local` 技能部署内容是否与仓库源码一致。
 
 [技能清单](../home/.chezmoidata/skills.yaml) 按来源管理。
 
-- `local`：仓库内自维护 skill（`home/dot_agents/skills/`）。
-- `upstream`：由固定版本的 `npx skills` 安装和更新（支持 `os`、`requires`）。
-- `external`：工具自带，不干预。
+- `local`：仓库内自维护 skill（`home/dot_agents/skills/`，随 `chezmoi apply` 更新）。
+- `upstream`：由固定版本的 `npx skills`（`-a codex`）安装和更新（支持 `os`、`requires`）。
+- `external`：工具自带（含 Orca 内置技能），不干预。
 - `kept`：公开清单留空；本机私有 skill 写进 `~/.config/chezmoi/chezmoi.toml` 的 `data.skills_kept`。
 - `retired`：`skills install` 会移入 `~/.local/state/dotfiles/skills-backup/`。
 

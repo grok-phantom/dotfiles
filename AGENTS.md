@@ -34,7 +34,7 @@ source tree，而不是通用软件项目。
   `home/private_dot_config/zsh/conf.d/` 定义交互式 shell 行为。
 - `home/private_dot_config/` 映射到 `~/.config/` 下的 private files。
 - `home/bin/` 映射到 `~/bin`：SSH 临时主机、workspace、代理与检查脚本。
-- `home/dot_agents/skills/` 是 Codex 读取的 skill 正本，见 `docs/agents.md`。
+- `home/dot_agents/skills/` 是自维护 Agent Skills 正本（部署至 `~/.agents/skills/`，供 Codex 与 Antigravity 原生发现），见 `docs/agents.md`。
   只放自写或本地改过、可公开再分发、不含个人路径的 skill；与上游一致的用官方安装器。
 - `home/Library/` 是 macOS-specific target content。
 - `docs/` 是用户文档，`README.md` 是导航；`tests/` 由 `./scripts/test all` 运行。

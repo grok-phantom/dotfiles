@@ -8,7 +8,7 @@
 | --- | --- |
 | [配置与功能参考](docs/configuration.md) | `core`/`full`、本机 `[data]` 键、Zsh/代理/工具、Vim/Tmux/Yazi、终端、Git/SSH、`~/workspace` |
 | [新机初始化与迁移](docs/setup.md) | `chezmoi init/apply`、`scripts/software`（brew/apt/Miniforge/skills）、macOS 与 Linux 步骤 |
-| [AI Agents、Skills 与 MCP](docs/agents.md) | Codex skills 清单、`op-automation`、`lark-cli-mcp`、Orca |
+| [AI Agents、Skills 与 MCP](docs/agents.md) | Agent Skills 分发与清单、`op-automation`、`lark-cli-mcp`、Orca |
 | [本地测试与 CI](docs/testing.md) | `./scripts/test`、`check-linux`、`verify-terminals`、GitHub Actions |
 | [依赖锁](locks/README.md) | 外部插件、字体和 Miniforge 的版本锁 |
 
